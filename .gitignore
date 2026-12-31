@@ -1,6 +1,7 @@
 out/
-*.apk.idsig
+gust.apk
 *.jks
 *.keystore
 *signing-key*
+*.apk.idsig
 local.properties
