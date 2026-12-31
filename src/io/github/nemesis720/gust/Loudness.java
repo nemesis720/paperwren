@@ -35,4 +35,30 @@ final class Loudness {
         for (int i = 0; i < count; i++) out[i] = Math.min(1, out[i] / top);
         return out;
     }
+
+    /** Loudness as wind: each moment compared with the seconds around it, so even a dense song moves in waves. */
+    static float[] sway(float[] steps) {
+        int n = steps.length, near = 200 / STEP_MS, far = 4000 / STEP_MS;
+        double[] sum = new double[n + 1];
+        for (int i = 0; i < n; i++) sum[i + 1] = sum[i] + steps[i];
+        float[] out = new float[n];
+        for (int i = 0; i < n; i++) {
+            float a = mean(sum, i - near, i + near + 1), b = mean(sum, i - far, i + far + 1);
+            out[i] = Math.max(0, Math.min(1, .15f + .45f * b + 2.4f * (a - b)));
+        }
+        return out;
+    }
+
+    private static float mean(double[] sum, int from, int to) {
+        from = Math.max(0, from); to = Math.min(sum.length - 1, to);
+        return (float) ((sum[to] - sum[from]) / Math.max(1, to - from));
+    }
+
+    /** The value at a time in milliseconds, blended between steps. Silent outside the song. */
+    static float at(float[] steps, float ms) {
+        float x = ms / STEP_MS;
+        int i = (int) Math.floor(x);
+        if (i < 0 || i + 1 >= steps.length) return 0;
+        return steps[i] + (steps[i + 1] - steps[i]) * (x - i);
+    }
 }

@@ -73,7 +73,7 @@ public final class PlayerService extends Service implements Runnable {
         PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).putExtra("playing", true),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return b.setSmallIcon(R.drawable.blade).setContentTitle(t == null ? "Gust" : t.title).setContentText(t == null ? "" : t.artist)
-                .setContentIntent(open).setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).setOngoing(player.playing()).setColor(0xFF33402F)
+                .setContentIntent(open).setVisibility(Notification.VISIBILITY_PUBLIC).setShowWhen(false).setOngoing(player.playing()).setColor(Theme.saved(this).panel)
                 .addAction(action(R.drawable.prev, "Previous", "previous"))
                 .addAction(player.playing() ? action(R.drawable.pause, "Pause", "toggle") : action(R.drawable.play, "Play", "toggle"))
                 .addAction(action(R.drawable.next, "Next", "next"))

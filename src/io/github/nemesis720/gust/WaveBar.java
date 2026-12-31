@@ -10,7 +10,7 @@ final class WaveBar extends SeekBar {
     private final float dp;
     private float[] loud;
     private float[] bars;
-    int accent = Theme.CREAM;
+    int accent = 0xFFFFFFFF, rest = 0x55FFFFFF;
 
     WaveBar(Context c) {
         super(c);
@@ -41,7 +41,7 @@ final class WaveBar extends SeekBar {
         float at = getMax() == 0 ? 0 : (float) getProgress() / getMax();
         if (loud == null || loud.length < 2) {
             paint.setStrokeWidth(3 * dp);
-            paint.setColor(0x55FFFFFF); c.drawLine(left, mid, left + width, mid, paint);
+            paint.setColor(rest); c.drawLine(left, mid, left + width, mid, paint);
             paint.setColor(accent); if (at > 0) c.drawLine(left, mid, left + width * at, mid, paint);
             c.drawCircle(left + width * at, mid, 6 * dp, paint);
             return;
@@ -50,7 +50,7 @@ final class WaveBar extends SeekBar {
         paint.setStrokeWidth(2.4f * dp);
         for (int i = 0; i < bars.length; i++) {
             float x = left + width * (i + .5f) / bars.length, tall = (1.2f + 17 * bars[i]) * dp;
-            paint.setColor((i + .5f) / bars.length <= at ? accent : 0x55FFFFFF);
+            paint.setColor((i + .5f) / bars.length <= at ? accent : rest);
             c.drawLine(x, mid - tall, x, mid + tall, paint);
         }
         paint.setColor(accent);

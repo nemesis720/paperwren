@@ -1,9 +1,43 @@
 <resources>
-    <color name="ink">#0D1417</color>
+    <color name="ink">#0E1615</color>
     <style name="App" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/ink</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:colorAccent">#C9CF9A</item>
+    </style>
+    <style name="Storm" parent="App">
+        <item name="android:windowBackground">#0E1615</item>
+        <item name="android:colorAccent">#C7D08F</item>
+        <item name="android:colorControlActivated">#C7D08F</item>
+        <item name="android:colorControlHighlight">#33C7D08F</item>
+        <item name="android:textColorHighlight">#55C7D08F</item>
+    </style>
+    <style name="Evening" parent="App">
+        <item name="android:windowBackground">#1D1418</item>
+        <item name="android:colorAccent">#F5B971</item>
+        <item name="android:colorControlActivated">#F5B971</item>
+        <item name="android:colorControlHighlight">#33F5B971</item>
+        <item name="android:textColorHighlight">#55F5B971</item>
+    </style>
+    <style name="Night" parent="App">
+        <item name="android:windowBackground">#070D18</item>
+        <item name="android:colorAccent">#9CC7EA</item>
+        <item name="android:colorControlActivated">#9CC7EA</item>
+        <item name="android:colorControlHighlight">#339CC7EA</item>
+        <item name="android:textColorHighlight">#559CC7EA</item>
+    </style>
+    <style name="Plain" parent="App">
+        <item name="android:windowBackground">#111111</item>
+        <item name="android:colorAccent">#F2F2F2</item>
+        <item name="android:colorControlActivated">#F2F2F2</item>
+        <item name="android:colorControlHighlight">#33F2F2F2</item>
+        <item name="android:textColorHighlight">#55F2F2F2</item>
+    </style>
+    <style name="Sheet" parent="@android:style/Theme.Material.Dialog">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowMinWidthMajor">100%</item>
+        <item name="android:windowMinWidthMinor">100%</item>
+        <item name="android:backgroundDimAmount">0.25</item>
     </style>
 </resources>

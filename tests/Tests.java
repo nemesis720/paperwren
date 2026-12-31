@@ -28,6 +28,12 @@ public class Tests {
         for (int i = 0; i < a.length; i++) a[i] = (short) (Math.sin(i * .05) * (i < a.length / 2 ? 300 : 3000));
         l.add(ShortBuffer.wrap(a)); float[] f = l.finish();
         is(f.length == 40, "40 steps in 2 seconds"); is(f[5] < .15 && f[35] > .9, "quiet then loud");
+        float[] beat = new float[400]; for (int i = 0; i < 400; i++) beat[i] = .8f + .15f * (float) Math.sin(i * .2);
+        float lo = 1, hi = 0; float[] sw = Loudness.sway(beat); for (int i = 100; i < 300; i++) { lo = Math.min(lo, sw[i]); hi = Math.max(hi, sw[i]); is(sw[i] >= 0 && sw[i] <= 1, "sway range"); }
+        is(hi - lo > .4, "a dense song still makes waves"); is(Loudness.at(sw, -50) == 0 && Loudness.at(sw, 1e6f) == 0 && Loudness.sway(new float[0]).length == 0, "sway edges");
+        Field field = new Field(1.1f); is(field.first[0] == 0 && field.first[4] * Field.FLOATS == field.data.length, "field parts");
+        for (int i = 0; i < 4; i++) is(field.first[i + 1] > field.first[i] && (field.first[i + 1] - field.first[i]) % 3 == 0, "whole triangles");
+        Air air = new Air(0); for (int i = 0; i < 2000000; i++) air.step(.05f, 1); for (float k : air.v) is(Math.abs(k) <= 4001, "air stays small");
         is(new Loudness(44100, 2).finish().length == 0, "no sound");
         is(Library.number("3/12") == 3 && Library.number(null) == 0 && Library.number("x") == 0, "track numbers");
         is(Library.isAudio("a.FLAC", null) && Library.isAudio("a", "audio/mpeg") && !Library.isAudio("a.m3u", "audio/x-mpegurl") && !Library.isAudio("cover.jpg", "image/jpeg"), "audio files");
