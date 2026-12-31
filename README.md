@@ -122,6 +122,10 @@ This runs the tests and makes `gust.apk`, signed with a test key and named "Pape
 
 Releases use one key, and the build stops if a different one is given. The "Release PaperWren" workflow can make them once the key is in the repository's Actions secrets.
 
+#### Acknowledgement
+
+The developer acknowledges the usage of Claude code for coding assistance.
+
 #### Licence
 
 [GPL-3.0](LICENSE)
