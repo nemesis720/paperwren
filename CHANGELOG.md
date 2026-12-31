@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Fixed clouds that broke into sharp triangles on some phones
+
 ## 0.5
 
 - Added an equalizer with six presets and a slider for each band your phone offers

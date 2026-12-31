@@ -4,7 +4,7 @@ A small, offline music player for Android. It plays the songs in one folder you 
 
 109 KB · Android 8.0 or later · no internet · no ads or tracking · no third-party libraries
 
-**Download:** [Gust 0.5 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
+**Download:** [Gust 0.5.1 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.1.apk) · [0.5](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
 
 #### Screenshots
 
@@ -63,6 +63,10 @@ It has two permissions, both granted automatically: `FOREGROUND_SERVICE` and `FO
 Playlists, album art you chose, and names saved only in Gust, are deleted if you uninstall the app.
 
 #### Changes
+
+**0.5.1**
+
+- Fixed clouds that broke into sharp triangles on some phones
 
 **0.5**
 

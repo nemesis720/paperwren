@@ -37,4 +37,5 @@ jobs:
           publish 0.2 d6f64fc824bb3e7d74d78e9d2c733c31016d0628 false
           publish 0.3 df9f11b1c746834dbed64c6a924e7a396163fdf9 false
           publish 0.4 62d78f3e1380a098bc08e6b755898a36462a5bd2 false
-          publish 0.5 "$GITHUB_SHA" true
+          publish 0.5 459eedd07296846583070fe06645da19d0a516f3 false
+          publish 0.5.1 "$GITHUB_SHA" true
