@@ -1,0 +1,38 @@
+name: Publish Gust 0.1–0.3 releases
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-initial-releases.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gust-initial-releases
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish original APKs in version order
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          publish() {
+            local version="$1" commit="$2" latest="$3"
+            local tag="v$version" notes
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag already exists; leaving it unchanged"
+              return
+            fi
+            notes="$(mktemp)"
+            awk -v heading="## $version" '$0 == heading { printing=1; next } /^## / { printing=0 } printing' CHANGELOG.md > "$notes"
+            printf '\nAndroid 8.0 or later. SHA-256: `%s`\n' "$(sha256sum "releases/Gust-$version.apk" | cut -d ' ' -f 1)" >> "$notes"
+            gh release create "$tag" "releases/Gust-$version.apk" --title "Gust $version" --notes-file "$notes" --target "$commit" --latest="$latest"
+            rm "$notes"
+          }
+          publish 0.1 7ed02f9b073069f8ad277d204557506a184533bc false
+          publish 0.2 d6f64fc824bb3e7d74d78e9d2c733c31016d0628 false
+          publish 0.3 df9f11b1c746834dbed64c6a924e7a396163fdf9 true
