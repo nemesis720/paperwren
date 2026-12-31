@@ -48,7 +48,8 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private final Rows rows = new Rows();
     private TextView heading, status, emptyText, emptyButton, barTitle, barArtist, title, artist, elapsed, total;
     private final TextView[] tabs = new TextView[4];
-    private LinearLayout tabRow;
+    private LinearLayout tabRow, statusRow;
+    private ImageView refresh;
     private EditText search;
     private ImageView back, find, plus, barPlay, playButton, shuffle, repeat;
     private WaveBar wave;
@@ -81,12 +82,11 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         showStage((state != null && state.getBoolean("open") || getIntent().getBooleanExtra("playing", false)) && player.track() != null);
         refreshList();
         playerChanged();
-        if (library.folder() != null) library.scan();
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("playing", false) && player.track() != null) showStage(true); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putBoolean("open", open); b.putInt("tab", tab); b.putString("group", group); }
-    @Override protected void onStart() { super.onStart(); visible = true; if (scene != null) scene.onResume(); playerChanged(); }
+    @Override protected void onStart() { super.onStart(); visible = true; if (scene != null) scene.onResume(); playerChanged(); library.glance(); }
     @Override protected void onStop() {
         visible = false;
         handler.removeCallbacks(clock);
@@ -232,8 +232,15 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         shelf.addView(tabScroll);
 
         status = text(13, theme.soft, false);
-        status.setPadding(px(20), px(2), px(20), px(8));
-        shelf.addView(status);
+        status.setPadding(px(20), 0, px(8), 0);
+        statusRow = box(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusRow.setPadding(0, 0, px(6), 0);
+        statusRow.addView(status, fill(0, WRAP, 1));
+        refresh = button(R.drawable.refresh, "Refresh library", 48, new View.OnClickListener() { @Override public void onClick(View v) { library.refresh(); } });
+        refresh.setPadding(px(13), px(13), px(13), px(13)); refresh.setColorFilter(theme.soft);
+        statusRow.addView(refresh);
+        shelf.addView(statusRow, new LinearLayout.LayoutParams(MATCH, px(48)));
 
         FrameLayout body = new FrameLayout(ui);
         listView = new ListView(ui);
@@ -571,7 +578,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             sheetRow(l, "Add this song to a playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(one); } });
         }
         if (library.folder() != null) {
-            sheetRow(l, "Look for new songs", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); library.scan(); } });
+            sheetRow(l, "Refresh library", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); library.refresh(); } });
             sheetRow(l, "Change music folder", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); pick(); } });
         }
     }
@@ -615,7 +622,9 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         search.setVisibility(View.GONE); refreshList();
     }
 
-    @Override public void libraryChanged() { player.relabel(library.tracks); refreshList(); }
+    @Override public void libraryChanged() { player.relabel(library.tracks, library.moves); refreshList(); }
+
+    @Override public void refreshed(String result) { if (visible) say(result != null ? result : "Gust can't open your music folder"); }
 
     private void refreshList() {
         boolean searching = search.getVisibility() == View.VISIBLE;
@@ -636,7 +645,11 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         done.setVisibility(adding != null && !chosen.isEmpty() ? View.VISIBLE : View.GONE);
         done.setText(chosen.size() == 1 ? "Add 1 song" : "Add " + chosen.size() + " songs");
         status.setText(library.scanning ? "Reading your folder…  " + all.size() + " songs" : adding != null ? "Tap songs to add them to " + adding : n + what + (n == 1 ? "" : "s"));
-        status.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+        statusRow.setVisibility(library.folder() == null ? View.GONE : View.VISIBLE);
+        status.setVisibility(all.isEmpty() ? View.INVISIBLE : View.VISIBLE);
+        refresh.setVisibility(searching ? View.GONE : View.VISIBLE);
+        refresh.setEnabled(!library.scanning);
+        refresh.setAlpha(library.scanning ? .35f : 1);
         empty.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
         String offer = null;
         if (all.isEmpty()) {

@@ -3,6 +3,7 @@ import java.io.*;
 import java.nio.*;
 import java.util.*;
 public class Tests {
+    static Track song(String id, long size, long time) { Track t = new Track(); t.id = id; t.size = size; t.modified = time; return t; }
     static int n;
     static void is(boolean ok, String what) { n++; if (!ok) throw new AssertionError(what); }
     public static void main(String[] x) throws Exception {
@@ -63,6 +64,16 @@ public class Tests {
         Store again = new Store(f0);
         is(again.songs("RAIN").equals(Arrays.asList("c", "a")) && again.edits.size() == 1 && again.edits.get("a").title.equals("\u0997\u09be\u09a8"), "saved and read back");
         again.delete("Run"); is(new Store(f0).names().size() == 1, "delete"); f0.delete();
+        List<Track> was = Arrays.asList(song("a", 1, 1), song("b", 2, 2), song("c", 3, 3), song("d", 4, 4), song("mine", -1, 0));
+        is(new Changes(was, was).none() && new Changes(was, was).toString().equals("Your library is up to date"), "no change");
+        Changes c1 = new Changes(was, Arrays.asList(song("a", 1, 1), song("x/b", 2, 2), song("c", 9, 9), song("new", 5, 5), song("new2", 6, 6), song("mine", 7, 7)));
+        is(c1.added == 2 && c1.removed == 1 && c1.updated == 1 && c1.moved.equals(Collections.singletonMap("b", "x/b")), "changes " + c1);
+        is(c1.toString().equals("2 songs added, 1 removed, 1 moved, 1 updated"), c1.toString());
+        Changes c2 = new Changes(Arrays.asList(song("a", 1, 1), song("b", 1, 1)), Arrays.asList(song("c", 1, 1)));
+        is(c2.moved.isEmpty() && c2.added == 1 && c2.removed == 2, "twins are never guessed"); is(new Changes(new ArrayList<Track>(), Arrays.asList(song("a", 1, 1))).toString().equals("1 song added"), "one song");
+        File f1 = File.createTempFile("gust", ""); f1.delete(); Store mv = new Store(f1); mv.create("L"); mv.add("L", Arrays.asList("a", "b", "c"));
+        mv.edit(Collections.singletonMap("b", new Store.Edit("T", "", ""))); mv.move(Collections.singletonMap("b", "x/b")); mv = new Store(f1);
+        is(mv.songs("L").equals(Arrays.asList("a", "x/b", "c")) && mv.edits.containsKey("x/b") && !mv.edits.containsKey("b"), "a moved song keeps its playlists and names"); f1.delete();
         System.out.println(n + " checks passed");
     }
 }

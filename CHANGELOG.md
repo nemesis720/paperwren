@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4
+
+- Added a refresh button that says what was added, removed, moved or updated
+- Gust checks the folder by itself when you come back to the app
+- Songs you move or rename keep their playlists and edited names
+
 ## 0.3
 
 - Added playlists

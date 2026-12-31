@@ -12,7 +12,7 @@ import java.util.*;
 
 /** The songs inside the one folder the person picked. Nothing else on the phone is readable. */
 final class Library {
-    interface Listener { void libraryChanged(); }
+    interface Listener { void libraryChanged(); void refreshed(String result); }
 
     private static final int VERSION = 1;
     private static Library instance;
@@ -29,7 +29,10 @@ final class Library {
     private List<Track> files = new ArrayList<Track>();   // as the files say
     List<Track> tracks = new ArrayList<Track>();          // as shown, with your changes. Both main thread only, replaced and never edited
     final Store store;
-    boolean scanning, folderLost;
+    boolean scanning, folderLost;           // scanning: only while it is worth showing
+    private boolean asked;                  // the person pressed refresh and wants to hear the result
+    private long looked;
+    final Map<String, String> moves = new HashMap<String, String>();      // for songs already in the queue
     Listener listener;
 
     private Library(Context c) {
@@ -93,14 +96,24 @@ final class Library {
         scan();
     }
 
-    void scan() {
+    /** Pressed by the person. */
+    void refresh() { asked = true; scan(); }
+
+    /** On coming back to the app: a quiet look, unless there was one a moment ago. */
+    void glance() { if (folder() != null && !scanning && (looked == 0 || SystemClock.elapsedRealtime() - looked > 20000)) scan(!files.isEmpty()); }
+
+    void scan() { scan(false); }
+
+    private void scan(boolean quiet) {
         final Uri tree = folder();
         if (tree == null) return;
+        looked = SystemClock.elapsedRealtime();
         final int me = latest = ++job;
         final Map<String, Track> known = new HashMap<String, Track>();
-        for (Track t : files) known.put(t.uri, t);
-        scanning = true;
-        tell();
+        final List<Track> before = files;
+        for (Track t : before) known.put(t.uri, t);
+        scanning = !quiet;
+        if (!quiet) tell();
         new Thread("scan") {
             @Override public void run() {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
@@ -109,34 +122,40 @@ final class Library {
                 boolean ok = false;
                 try { list(tree, found, known, me); ok = true; }
                 catch (Exception e) { android.util.Log.w("Gust", "Folder could not be read", e); }
-                if (!ok) { publish(null, me, true); return; }
+                if (!ok) { publish(null, me, true, null); return; }
+                if (latest != me) return;
+                Changes changes = new Changes(before, found);
                 List<Track> fresh = new ArrayList<Track>();
                 for (Track t : found) if (!t.tagged) fresh.add(t);
-                publish(found, me, fresh.isEmpty());
+                publish(found, me, fresh.isEmpty(), changes);
                 long shown = SystemClock.uptimeMillis();
                 for (int i = 0; i < fresh.size(); i++) {
                     if (latest != me) return;
                     Track done = tag(fresh.get(i));
                     found.set(found.indexOf(fresh.get(i)), done);
-                    if (SystemClock.uptimeMillis() - shown > 1500) { publish(found, me, false); shown = SystemClock.uptimeMillis(); }
+                    if (SystemClock.uptimeMillis() - shown > 1500) { publish(found, me, false, null); shown = SystemClock.uptimeMillis(); }
                 }
-                if (!fresh.isEmpty()) publish(found, me, true);
+                if (!fresh.isEmpty()) publish(found, me, true, null);
                 if (latest == me) write(found);
             }
         }.start();
     }
 
-    private void publish(List<Track> found, final int me, final boolean last) {
+    private void publish(List<Track> found, final int me, final boolean last, final Changes changes) {
         final List<Track> copy = found == null ? null : new ArrayList<Track>(found);
         final Map<String, Store.Edit> edits = store.edits;
         final List<Track> dressed = copy == null ? null : dress(copy, edits);
         main.post(new Runnable() {
             @Override public void run() {
                 if (me != job) return;
+                boolean wasLost = folderLost;
                 folderLost = copy == null;
+                if (changes != null && !changes.moved.isEmpty()) { store.move(changes.moved); moves.putAll(changes.moved); }
+                boolean same = changes != null && changes.none() && last && !scanning && !wasLost;      // nothing to redraw
                 if (copy != null) { files = copy; tracks = edits == store.edits ? dressed : dress(copy, store.edits); }
                 if (last) scanning = false;
-                tell();
+                if (!same) tell();
+                if (asked && listener != null && (changes != null || copy == null)) { asked = false; listener.refreshed(copy == null ? null : changes.toString()); }
             }
         });
     }

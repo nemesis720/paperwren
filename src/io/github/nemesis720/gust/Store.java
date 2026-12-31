@@ -73,6 +73,21 @@ final class Store {
         save();
     }
 
+    /** Files were moved or renamed: their playlists and names follow them. */
+    void move(Map<String, String> places) {
+        Map<String, Edit> next = new HashMap<String, Edit>(edits);
+        for (Map.Entry<String, String> e : places.entrySet()) {
+            Edit was = next.remove(e.getKey());
+            if (was != null) next.put(e.getValue(), was);
+            for (List<String> l : lists.values()) {
+                int i = l.indexOf(e.getKey());
+                if (i >= 0 && !l.contains(e.getValue())) l.set(i, e.getValue());
+            }
+        }
+        edits = next;
+        save();
+    }
+
     // ---- file
     private void save() {
         File tmp = new File(file.getPath() + ".new");

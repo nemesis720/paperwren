@@ -65,11 +65,11 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
     }
 
     /** The library changed: show the new names of the songs in the queue. */
-    void relabel(List<Track> all) {
+    void relabel(List<Track> all, Map<String, String> moves) {
         Map<String, Track> now = new HashMap<String, Track>();
-        for (Track t : all) now.put(t.uri, t);
+        for (Track t : all) now.put(t.id, t);
         boolean any = false;
-        for (int i = 0; i < list.size(); i++) { Track t = now.get(list.get(i).uri); if (t != null && t != list.get(i)) { list.set(i, t); any = true; } }
+        for (int i = 0; i < list.size(); i++) { String id = list.get(i).id; Track t = now.get(id); if (t == null) t = now.get(moves.get(id)); if (t != null && t != list.get(i)) { list.set(i, t); any = true; } }
         if (any) changed();
     }
 
