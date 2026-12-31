@@ -1,0 +1,6 @@
+out/
+*.apk.idsig
+*.jks
+*.keystore
+*signing-key*
+local.properties
