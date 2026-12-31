@@ -1,7 +1,5 @@
 ### PaperWren
 
-<p><img src="docs/icon.svg" width="96" alt="PaperWren icon: a folded paper wren"></p>
-
 A small, offline music player for Android. It plays the songs in one folder you choose, over a field of grass that moves with the music.
 
 109 KB · Android 8.0 or later · no internet · no ads or tracking · no third-party libraries
