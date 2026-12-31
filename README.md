@@ -4,7 +4,9 @@ A small, offline music player for Android. It plays the songs in one folder you 
 
 109 KB · Android 8.0 or later · no internet · no ads or tracking · no third-party libraries
 
-**Download:** [0.5.1 APK](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.5.1.apk) · [0.5](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.1.apk)
+**Download:** [PaperWren 0.6 APK](https://github.com/nemesis720/paperwren/releases/download/v0.6/PaperWren-0.6.apk) · [Release notes](https://github.com/nemesis720/paperwren/releases/tag/v0.6)
+
+**Previous versions:** [0.5.1 APK](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.5.1.apk) · [0.5](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/610210144c768c0786a441290f262ebe4ea67b01/releases/Gust-0.1.apk)
 
 #### Screenshots
 
