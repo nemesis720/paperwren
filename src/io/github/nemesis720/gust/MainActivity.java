@@ -492,7 +492,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             final boolean album = kind == ALBUMS;
             if (album) sheetRow(l, "Album art", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); artSheet(name, songs, null); } });
             sheetRow(l, "Add to playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(songs); } });
-            sheetRow(l, album ? "Rename album" : "Rename artist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); askName(album ? "Rename album in Gust" : "Rename artist in Gust", name, "Rename", new Named() { @Override public String take(String to) {
+            sheetRow(l, album ? "Rename album" : "Rename artist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); askName(album ? "Rename album in PaperWren" : "Rename artist in PaperWren", name, "Rename", new Named() { @Override public String take(String to) {
                 Map<String, Store.Edit> all = new HashMap<String, Store.Edit>();
                 for (Track t : songs) all.put(t.id, editOf(t, t.title, album ? t.artist : to, album ? to : t.album));
                 if (name.equals(group)) group = to;
@@ -521,7 +521,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         what.setPadding(px(4), 0, px(4), 0);
         l.addView(what);
         CompoundButton.OnCheckedChangeListener explain = new CompoundButton.OnCheckedChangeListener() { @Override public void onCheckedChanged(CompoundButton b, boolean on) {
-            what.setText(on ? "Other music apps will show these names too. Works with MP3 and FLAC files." : "Only Gust will show these names. The file stays as it is.");
+            what.setText(on ? "Other music apps will show these names too. Works with MP3 and FLAC files." : "Only PaperWren will show these names. The file stays as it is.");
         } };
         file.setOnCheckedChangeListener(explain);
         explain.onCheckedChanged(file, false);
@@ -547,7 +547,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         if (library.canWrite()) { writeFile(to); return; }
         waiting = to;
         final Dialog d = sheet();
-        LinearLayout l = page(d, "Let Gust change files?", "So far Gust can only read your music folder. To let it change files there, choose the same folder once more. Your new names are already saved in Gust.");
+        LinearLayout l = page(d, "Let PaperWren change files?", "So far PaperWren can only read your music folder. To let it change files there, choose the same folder once more. Your new names are already saved in PaperWren.");
         bigButton(l, "Choose folder", new View.OnClickListener() { @Override public void onClick(View v) {
             d.dismiss();
             android.net.Uri tree = library.folder();
@@ -555,7 +555,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             i.putExtra("android.provider.extra.INITIAL_URI", android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree)));
             try { startActivityForResult(i, ALLOW); } catch (ActivityNotFoundException e) { say("This phone has no folder picker"); }
         } });
-        sheetRow(l, "Keep the names in Gust only", new View.OnClickListener() { @Override public void onClick(View v) { waiting = null; d.dismiss(); } });
+        sheetRow(l, "Keep the names in PaperWren only", new View.OnClickListener() { @Override public void onClick(View v) { waiting = null; d.dismiss(); } });
         d.show();
     }
 
@@ -568,8 +568,8 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         new Thread("edit") { @Override public void run() {
             String problem = null;
             try { FileEditor.apply(app, to[0], to[2], to[3], to[4]); }
-            catch (TagWriter.Unsupported e) { problem = "This kind of file can't be changed. The new names are saved in Gust."; }
-            catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("Gust", "File not changed", e); problem = "The file couldn't be changed. The new names are saved in Gust."; }
+            catch (TagWriter.Unsupported e) { problem = "This kind of file can't be changed. The new names are saved in PaperWren."; }
+            catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("Gust", "File not changed", e); problem = "The file couldn't be changed. The new names are saved in PaperWren."; }
             final String said = problem;
             new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() {
                 p.unhold();
@@ -616,7 +616,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             d.dismiss();
             library.cover(ids(album != null && all.isChecked() ? album : songs), null);
         } });
-        l.addView(note("Only Gust shows the picture you choose. Your music files stay as they are."));
+        l.addView(note("Only PaperWren shows the picture you choose. Your music files stay as they are."));
         d.show();
     }
 
@@ -838,14 +838,14 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
 
     @Override public void libraryChanged() { player.relabel(library.tracks, library.moves); refreshList(); }
 
-    @Override public void refreshed(String result) { if (visible) say(result != null ? result : "Gust can't open your music folder"); }
+    @Override public void refreshed(String result) { if (visible) say(result != null ? result : "PaperWren can't open your music folder"); }
 
     private void refreshList() {
         boolean searching = search.getVisibility() == View.VISIBLE;
         List<Track> all = library.tracks;
         rows.show(all, searching ? search.getText().toString().trim() : null, searching ? SONGS : tab, searching ? null : group);
         boolean lists = tab == PLAYLISTS && !searching;
-        heading.setText(group != null ? group : "Gust");
+        heading.setText(group != null ? group : "PaperWren");
         heading.setVisibility(searching ? View.GONE : View.VISIBLE);
         search.setHint(adding != null ? "Choose songs" : "Search songs");
         back.setVisibility(searching || group != null ? View.VISIBLE : View.GONE);
@@ -875,9 +875,9 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         }
         emptyButton.setVisibility(offer != null ? View.VISIBLE : View.GONE);
         if (offer != null) emptyButton.setText(offer);
-        emptyText.setText(library.folder() == null ? "Choose the folder your music is in.\nGust can read that folder and nothing else on your phone."
+        emptyText.setText(library.folder() == null ? "Choose the folder your music is in.\nPaperWren can read that folder and nothing else on your phone."
                 : all.isEmpty() && library.scanning ? "Reading your folder…"
-                : all.isEmpty() && library.folderLost ? "Gust can't open your music folder any more. It may have been moved or deleted."
+                : all.isEmpty() && library.folderLost ? "PaperWren can't open your music folder any more. It may have been moved or deleted."
                 : all.isEmpty() ? "There are no songs in this folder."
                 : lists ? (group == null ? "You have no playlists yet." : "This playlist is empty.")
                 : adding != null && search.length() == 0 ? "All your songs are already in this playlist." : "No songs match.");

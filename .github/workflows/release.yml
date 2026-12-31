@@ -1,4 +1,4 @@
-name: Release Gust
+name: Release PaperWren
 # Run by hand from the Actions tab. Needs two repository secrets:
 #   GUST_KEYSTORE_BASE64    gust-release.jks as base64 text
 #   GUST_KEYSTORE_PASSWORD  its password
@@ -33,6 +33,6 @@ jobs:
           if gh release view "v$version" >/dev/null 2>&1; then echo "::error::v$version is already released. Raise the version in AndroidManifest.xml"; exit 1; fi
           awk -v heading="## $version" '$0 == heading { printing=1; next } /^## / { printing=0 } printing' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "::error::CHANGELOG.md has nothing for $version"; exit 1; }
-          mv gust.apk "Gust-$version.apk"
-          printf '\nAndroid 8.0 or later. SHA-256: `%s`\n' "$(sha256sum "Gust-$version.apk" | cut -d ' ' -f 1)" >> notes.md
-          gh release create "v$version" "Gust-$version.apk" --title "Gust $version" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          mv gust.apk "PaperWren-$version.apk"
+          printf '\nAndroid 8.0 or later. SHA-256: `%s`\n' "$(sha256sum "PaperWren-$version.apk" | cut -d ' ' -f 1)" >> notes.md
+          gh release create "v$version" "PaperWren-$version.apk" --title "PaperWren $version" --notes-file notes.md --target "$GITHUB_SHA" --latest

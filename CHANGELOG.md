@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6
+
+- New name and icon: Gust is now PaperWren. It installs over Gust and keeps your playlists and settings
+
 ## 0.5.1
 
 - Fixed clouds that broke into sharp triangles on some phones

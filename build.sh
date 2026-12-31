@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Builds gust.apk from this folder with Ubuntu's own Android tools:
 #   sudo apt install aapt apksigner zipalign android-framework-res dalvik-exchange libandroid-23-java default-jdk
-# Signing: Gust's own key, from KEYSTORE and KEYSTORE_PASSWORD or from ~/.gust-signing (unzip Gust-signing-key.zip there).
-# Without it you get "Gust test", a separate app with a test key that is kept, so that each test build updates the last.
+# Signing: PaperWren's own key, from KEYSTORE and KEYSTORE_PASSWORD or from ~/.gust-signing (unzip Gust-signing-key.zip there).
+# Without it you get "PaperWren test", a separate app with a test key that is kept, so that each test build updates the last.
 set -euo pipefail
 cd "$(dirname "$0")"; rm -rf out; mkdir -p out/{gen,stubs,classes,tests}
-# The public fingerprint of the key behind every release since 0.1. Phones only update Gust when it is the same.
+# The public fingerprint of the key behind every release since 0.1. Phones only update PaperWren when it is the same.
 CERT=f5a57203d678e891972674593b9419b6aaa2f3e3ba7ecb850816b2daf0ba7c3e
 KEYS=${GUST_KEYS:-$HOME/.gust-signing}
 if [ -z "${KEYSTORE:-}" ] && [ -f "$KEYS/gust-release.jks" ]; then
@@ -17,7 +17,7 @@ if [ -n "${KEYSTORE:-}" ]; then RELEASE=1 NAME=()
 elif [ -n "${RELEASE_ONLY:-}" ]; then echo "No release key found"; exit 1
 else
   RELEASE= NAME=(--rename-manifest-package io.github.nemesis720.gust.test)
-  sed -i 's/android:label="Gust"/android:label="Gust test"/' out/AndroidManifest.xml
+  sed -i 's/android:label="PaperWren"/android:label="PaperWren test"/' out/AndroidManifest.xml
   KEYSTORE=$KEYS/test.jks KEYSTORE_PASSWORD=throwaway
   if [ ! -f "$KEYSTORE" ]; then
     mkdir -p "$KEYS"; chmod 700 "$KEYS"
@@ -40,10 +40,10 @@ export KEYSTORE_PASSWORD
 apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASSWORD --out gust.apk out/aligned.apk
 rm -f gust.apk.idsig
 if [ -n "$RELEASE" ] && ! apksigner verify --print-certs gust.apk | grep "certificate SHA-256 digest: $CERT" >/dev/null; then
-  echo "This is not the key Gust is released with, so phones would refuse the update"; rm gust.apk; exit 1
+  echo "This is not the key PaperWren is released with, so phones would refuse the update"; rm gust.apk; exit 1
 fi
 # The promise: this list may never grow by accident, and the internet may never be on it.
 WANT="android.permission.FOREGROUND_SERVICE android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"
 GOT=$(aapt dump permissions gust.apk | sed -n "s/^uses-permission[^:]*: name='\([^']*\)'.*/\1/p" | sort | xargs)
 [ "$GOT" = "$WANT" ] || { echo "Permissions changed: $GOT"; rm gust.apk; exit 1; }
-echo "gust.apk  $(stat -c %s gust.apk) bytes, permissions as promised, $([ -n "$RELEASE" ] && echo "release key: updates Gust" || echo "test key: installs as Gust test")"
+echo "gust.apk  $(stat -c %s gust.apk) bytes, permissions as promised, $([ -n "$RELEASE" ] && echo "release key: updates PaperWren" || echo "test key: installs as PaperWren test")"

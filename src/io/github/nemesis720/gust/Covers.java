@@ -138,7 +138,7 @@ final class Covers {
     private static File dir(Context c) { return new File(c.getFilesDir(), "covers"); }
     private static File file(Context c, String name) { return new File(dir(c), name); }
 
-    /** Copies the picture into Gust and gives its new name. Not for the main thread. */
+    /** Copies the picture into PaperWren and gives its new name. Not for the main thread. */
     static String keep(Context c, Uri from) throws IOException {
         File tmp = new File(c.getCacheDir(), "picture");
         try {

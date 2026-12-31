@@ -15,7 +15,7 @@ final class Changes {
         for (Track t : now) {
             Track k = old.remove(t.id);
             if (k == null) fresh.add(t);
-            else if (k.size != -1 && (k.size != t.size || k.modified != t.modified)) updated++;      // -1: Gust changed it itself
+            else if (k.size != -1 && (k.size != t.size || k.modified != t.modified)) updated++;      // -1: PaperWren changed it itself
         }
         // Same size and same time of change: the same file in another place, if only one fits on each side.
         Map<String, List<Track>> gone = byStamp(old.values()), come = byStamp(fresh);

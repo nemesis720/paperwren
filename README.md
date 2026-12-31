@@ -1,10 +1,12 @@
-### Gust
+### PaperWren
+
+<p><img src="docs/icon.svg" width="96" alt="PaperWren icon: a folded paper wren"></p>
 
 A small, offline music player for Android. It plays the songs in one folder you choose, over a field of grass that moves with the music.
 
 109 KB · Android 8.0 or later · no internet · no ads or tracking · no third-party libraries
 
-**Download:** [Gust 0.5.1 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.1.apk) · [0.5](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
+**Download:** [0.5.1 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.1.apk) · [0.5](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
 
 #### Screenshots
 
@@ -16,10 +18,10 @@ A small, offline music player for Android. It plays the songs in one folder you 
     <th>Themes and menu</th>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/storm.png" alt="Gust player in the Storm theme" width="190"></td>
-    <td><img src="docs/screenshots/evening.png" alt="Gust player in the Evening theme" width="190"></td>
-    <td><img src="docs/screenshots/night.png" alt="Gust player in the Night theme" width="190"></td>
-    <td><img src="docs/screenshots/menu.png" alt="Gust menu in the Night theme, with the four themes, equalizer and album art" width="190"></td>
+    <td><img src="docs/screenshots/storm.png" alt="PaperWren player in the Storm theme" width="190"></td>
+    <td><img src="docs/screenshots/evening.png" alt="PaperWren player in the Evening theme" width="190"></td>
+    <td><img src="docs/screenshots/night.png" alt="PaperWren player in the Night theme" width="190"></td>
+    <td><img src="docs/screenshots/menu.png" alt="PaperWren menu in the Night theme, with the four themes, equalizer and album art" width="190"></td>
   </tr>
 </table>
 
@@ -43,7 +45,7 @@ A small, offline music player for Android. It plays the songs in one folder you 
 - Create, rename, reorder and delete playlists
 - Equalizer with presets, using the phone's own sound effects
 - Album art from your files, or a picture you choose for a song or album
-- Change a song's name, artist and album, only in Gust or in the file too (MP3 and FLAC)
+- Change a song's name, artist and album, only in PaperWren or in the file too (MP3 and FLAC)
 
 **Live scene**
 
@@ -56,13 +58,17 @@ A small, offline music player for Android. It plays the songs in one folder you 
 
 #### Privacy
 
-Gust can read only the folder you pick, and any picture you choose as album art. It changes a file there only when you ask it to, after you choose the folder again to allow it.
+PaperWren can read only the folder you pick, and any picture you choose as album art. It changes a file there only when you ask it to, after you choose the folder again to allow it.
 
 It has two permissions, both granted automatically: `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. They keep music playing when the app is closed and give no access to your data. The build fails if this list changes.
 
-Playlists, album art you chose, and names saved only in Gust, are deleted if you uninstall the app.
+Playlists, album art you chose, and names saved only in PaperWren, are deleted if you uninstall the app.
 
 #### Changes
+
+**0.6**
+
+- New name and icon: Gust is now PaperWren. It installs over Gust and keeps your playlists and settings
 
 **0.5.1**
 
@@ -71,7 +77,7 @@ Playlists, album art you chose, and names saved only in Gust, are deleted if you
 **0.5**
 
 - Added an equalizer with six presets and a slider for each band your phone offers
-- Added album art: Gust shows the picture inside a song, and you can choose your own for a song or a whole album
+- Added album art: PaperWren shows the picture inside a song, and you can choose your own for a song or a whole album
 - The scene keeps moving in battery saver, with fewer frames, instead of freezing
 - Added Moving scene to the menu, to keep the field moving when the phone's animations are off, or to keep it still
 - Fixed parts of the scene that some graphics chips could draw wrongly or not at all
@@ -80,14 +86,14 @@ Playlists, album art you chose, and names saved only in Gust, are deleted if you
 **0.4**
 
 - Added a refresh button that says what was added, removed, moved or updated
-- Gust checks the folder by itself when you come back to the app
+- PaperWren checks the folder by itself when you come back to the app
 - Songs you move or rename keep their playlists and edited names
 
 **0.3**
 
 - Added playlists
-- Added editing of song details, in Gust or in MP3 and FLAC files
-- Added renaming of a whole artist or album inside Gust
+- Added editing of song details, in PaperWren or in MP3 and FLAC files
+- Added renaming of a whole artist or album inside PaperWren
 - Fixed songs that could leave the seek bar as a flat line, such as high-resolution files
 - The seek bar now fills in while a song is being read, and appears at once next time
 
@@ -112,9 +118,9 @@ sudo apt install aapt apksigner zipalign android-framework-res dalvik-exchange l
 ./build.sh
 ```
 
-This runs the tests and makes `gust.apk`, signed with a test key and named "Gust test", so it installs beside Gust. The test key is kept in `~/.gust-signing`, so each test build updates the last.
+This runs the tests and makes `gust.apk`, signed with a test key and named "PaperWren test", so it installs beside PaperWren. The test key is kept in `~/.gust-signing`, so each test build updates the last.
 
-Releases use one key, and the build stops if a different one is given. The "Release Gust" workflow can make them once the key is in the repository's Actions secrets.
+Releases use one key, and the build stops if a different one is given. The "Release PaperWren" workflow can make them once the key is in the repository's Actions secrets.
 
 #### Licence
 
