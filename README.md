@@ -13,13 +13,13 @@ A small, offline music player for Android. It plays the songs in one folder you 
     <th>Storm</th>
     <th>Evening</th>
     <th>Night</th>
-    <th>Music library</th>
+    <th>Themes and menu</th>
   </tr>
   <tr>
     <td><img src="docs/screenshots/storm.png" alt="Gust player in the Storm theme" width="190"></td>
     <td><img src="docs/screenshots/evening.png" alt="Gust player in the Evening theme" width="190"></td>
     <td><img src="docs/screenshots/night.png" alt="Gust player in the Night theme" width="190"></td>
-    <td><img src="docs/screenshots/library.png" alt="Gust music library in the Night theme" width="190"></td>
+    <td><img src="docs/screenshots/menu.png" alt="Gust menu in the Night theme, with the four themes, equalizer and album art" width="190"></td>
   </tr>
 </table>
 
