@@ -26,26 +26,69 @@ final class Library {
     private final Handler main = new Handler(Looper.getMainLooper());
     private int job;                         // main thread only; a new scan makes older ones stop
     private volatile int latest;
-    List<Track> tracks = new ArrayList<Track>();     // main thread only, replaced and never edited
+    private List<Track> files = new ArrayList<Track>();   // as the files say
+    List<Track> tracks = new ArrayList<Track>();          // as shown, with your changes. Both main thread only, replaced and never edited
+    final Store store;
     boolean scanning, folderLost;
     Listener listener;
 
     private Library(Context c) {
         context = c;
         prefs = c.getSharedPreferences("gust", 0);
-        if (folder() != null) { tracks = sorted(read()); }
+        store = new Store(new File(c.getFilesDir(), "mine"));
+        if (folder() != null) { files = read(); tracks = dress(files, store.edits); }
     }
 
     Uri folder() { String s = prefs.getString("folder", null); return s == null ? null : Uri.parse(s); }
+
+    private static List<Track> dress(List<Track> files, Map<String, Store.Edit> edits) {
+        List<Track> l = new ArrayList<Track>(files.size());
+        for (Track t : files) l.add(t.shown(edits.get(t.id)));
+        return sorted(l);
+    }
+
+    /** Your own names for songs, shown in place of the file's. The files stay as they are. */
+    void edit(Map<String, Store.Edit> changes) {
+        store.edit(changes);
+        tracks = dress(files, store.edits);
+        tell();
+    }
+
+    /** The file itself now carries these names. */
+    void fileSays(String id, String title, String artist, String album) {
+        List<Track> next = new ArrayList<Track>(files);
+        for (int i = 0; i < next.size(); i++) if (next.get(i).id.equals(id)) {
+            Track t = next.get(i).copy();
+            t.says(title, artist, album);
+            t.size = -1;                                 // read it again in the next scan
+            next.set(i, t);
+        }
+        files = next;
+        Map<String, Store.Edit> none = new HashMap<String, Store.Edit>();
+        none.put(id, null);
+        edit(none);
+        scan();
+    }
+
+    boolean canWrite() {
+        for (UriPermission p : context.getContentResolver().getPersistedUriPermissions()) if (p.getUri().equals(folder()) && p.isWritePermission()) return true;
+        return false;
+    }
+
+    /** Only when you ask to change a file. */
+    void allowWrite() { context.getContentResolver().takePersistableUriPermission(folder(), Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); }
 
     void choose(Uri tree) {
         ContentResolver r = context.getContentResolver();
         r.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
         Uri old = folder();
-        if (old != null && !old.equals(tree)) {
-            try { r.releasePersistableUriPermission(old, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException gone) { /* already released */ }
+        if (tree.equals(old)) { scan(); return; }
+        if (old != null) {
+            for (int f : new int[] {Intent.FLAG_GRANT_READ_URI_PERMISSION, Intent.FLAG_GRANT_WRITE_URI_PERMISSION})
+                try { r.releasePersistableUriPermission(old, f); } catch (SecurityException gone) { /* already released */ }
         }
         prefs.edit().putString("folder", tree.toString()).apply();
+        files = new ArrayList<Track>();
         tracks = new ArrayList<Track>();
         scan();
     }
@@ -55,12 +98,13 @@ final class Library {
         if (tree == null) return;
         final int me = latest = ++job;
         final Map<String, Track> known = new HashMap<String, Track>();
-        for (Track t : tracks) known.put(t.uri, t);
+        for (Track t : files) known.put(t.uri, t);
         scanning = true;
         tell();
         new Thread("scan") {
             @Override public void run() {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                FileEditor.recover(context);
                 List<Track> found = new ArrayList<Track>();
                 boolean ok = false;
                 try { list(tree, found, known, me); ok = true; }
@@ -69,11 +113,12 @@ final class Library {
                 List<Track> fresh = new ArrayList<Track>();
                 for (Track t : found) if (!t.tagged) fresh.add(t);
                 publish(found, me, fresh.isEmpty());
+                long shown = SystemClock.uptimeMillis();
                 for (int i = 0; i < fresh.size(); i++) {
                     if (latest != me) return;
                     Track done = tag(fresh.get(i));
                     found.set(found.indexOf(fresh.get(i)), done);
-                    if (i % 40 == 39) publish(found, me, false);
+                    if (SystemClock.uptimeMillis() - shown > 1500) { publish(found, me, false); shown = SystemClock.uptimeMillis(); }
                 }
                 if (!fresh.isEmpty()) publish(found, me, true);
                 if (latest == me) write(found);
@@ -82,12 +127,14 @@ final class Library {
     }
 
     private void publish(List<Track> found, final int me, final boolean last) {
-        final List<Track> copy = found == null ? null : sorted(new ArrayList<Track>(found));
+        final List<Track> copy = found == null ? null : new ArrayList<Track>(found);
+        final Map<String, Store.Edit> edits = store.edits;
+        final List<Track> dressed = copy == null ? null : dress(copy, edits);
         main.post(new Runnable() {
             @Override public void run() {
                 if (me != job) return;
                 folderLost = copy == null;
-                if (copy != null) tracks = copy;
+                if (copy != null) { files = copy; tracks = edits == store.edits ? dressed : dress(copy, store.edits); }
                 if (last) scanning = false;
                 tell();
             }
@@ -115,11 +162,13 @@ final class Library {
                     if (Document.MIME_TYPE_DIR.equals(mime)) { if (!name.startsWith(".")) folders.add(child); continue; }
                     if (!isAudio(name, mime)) continue;
                     Track t = new Track();
-                    t.uri = DocumentsContract.buildDocumentUriUsingTree(tree, child).toString();
+                    t.uri = DocumentsContract.buildDocumentUriUsingTree(tree, child).toString(); t.id = child;
                     t.size = c.getLong(3); t.modified = c.getLong(4);
                     int dot = name.lastIndexOf('.');
-                    t.title = dot > 0 ? name.substring(0, dot) : name;
+                    t.says(dot > 0 ? name.substring(0, dot) : name, "", "");
+                    t.name = t.title;
                     Track k = known.get(t.uri);
+                    if (k != null) { t.says(k.fileTitle, k.fileArtist, k.fileAlbum); t.ms = k.ms; }          // the old names until it is read again
                     out.add(k != null && k.tagged && k.size == t.size && k.modified == t.modified ? k : t);
                 }
             } catch (Exception e) {
@@ -138,13 +187,12 @@ final class Library {
 
     private Track tag(Track old) {
         Track t = new Track();
-        t.uri = old.uri; t.title = old.title; t.size = old.size; t.modified = old.modified; t.tagged = true;
+        t.uri = old.uri; t.id = old.id; t.size = old.size; t.modified = old.modified; t.tagged = true; t.says(old.name, "", "");
         MediaMetadataRetriever m = new MediaMetadataRetriever();
         try {
             m.setDataSource(context, Uri.parse(t.uri));
-            t.title = or(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE), t.title);
-            t.artist = or(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST), "");
-            t.album = or(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM), "");
+            t.says(or(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE), old.name), or(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST), ""),
+                    or(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM), ""));
             t.ms = number(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
             t.number = 1000 * number(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER))
                      + number(m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER));
@@ -179,14 +227,14 @@ final class Library {
             try {
                 o.writeInt(VERSION); o.writeInt(l.size());
                 for (Track t : l) {
-                    o.writeUTF(t.uri); o.writeUTF(cut(t.title)); o.writeUTF(cut(t.artist)); o.writeUTF(cut(t.album));
+                    o.writeUTF(t.uri); o.writeUTF(cut(t.fileTitle)); o.writeUTF(cut(t.fileArtist)); o.writeUTF(cut(t.fileAlbum));
                     o.writeInt(t.ms); o.writeInt(t.number); o.writeLong(t.size); o.writeLong(t.modified);
                 }
             } finally { o.close(); }
             if (!tmp.renameTo(cache())) tmp.delete();
         } catch (IOException e) { tmp.delete(); }
     }
-    private static String cut(String s) { return s.length() > 1000 ? s.substring(0, 1000) : s; }
+    static String cut(String s) { return s.length() > 1000 ? s.substring(0, 1000) : s; }
 
     private List<Track> read() {
         List<Track> l = new ArrayList<Track>();
@@ -197,7 +245,7 @@ final class Library {
                 if (i.readInt() != VERSION) return l;
                 for (int n = i.readInt(); n > 0; n--) {
                     Track t = new Track();
-                    t.uri = i.readUTF(); t.title = i.readUTF(); t.artist = i.readUTF(); t.album = i.readUTF();
+                    t.uri = i.readUTF(); t.id = DocumentsContract.getDocumentId(Uri.parse(t.uri)); t.says(i.readUTF(), i.readUTF(), i.readUTF());
                     t.ms = i.readInt(); t.number = i.readInt(); t.size = i.readLong(); t.modified = i.readLong(); t.tagged = true;
                     l.add(t);
                 }

@@ -4,7 +4,7 @@ import android.content.Context;
 import android.graphics.*;
 import android.widget.SeekBar;
 
-/** A seek bar drawn as the song's own loudness. A plain line until that is known. */
+/** A seek bar drawn as the song's own loudness. Small dots until that is known. */
 final class WaveBar extends SeekBar {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float dp;
@@ -39,14 +39,7 @@ final class WaveBar extends SeekBar {
     @Override protected synchronized void onDraw(Canvas c) {
         float left = getPaddingLeft(), width = getWidth() - left - getPaddingRight(), mid = getHeight() / 2f;
         float at = getMax() == 0 ? 0 : (float) getProgress() / getMax();
-        if (loud == null || loud.length < 2) {
-            paint.setStrokeWidth(3 * dp);
-            paint.setColor(rest); c.drawLine(left, mid, left + width, mid, paint);
-            paint.setColor(accent); if (at > 0) c.drawLine(left, mid, left + width * at, mid, paint);
-            c.drawCircle(left + width * at, mid, 6 * dp, paint);
-            return;
-        }
-        if (bars == null) bars = squeeze(loud, Math.max(10, (int) (width / (5 * dp))));
+        if (bars == null) { int n = Math.max(10, (int) (width / (5 * dp))); bars = loud == null || loud.length < 2 ? new float[n] : squeeze(loud, n); }
         paint.setStrokeWidth(2.4f * dp);
         for (int i = 0; i < bars.length; i++) {
             float x = left + width * (i + .5f) / bars.length, tall = (1.2f + 17 * bars[i]) * dp;

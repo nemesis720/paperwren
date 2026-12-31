@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3
+
+- Added playlists
+- Added editing of song details, in Gust or in MP3 and FLAC files
+- Added renaming of a whole artist or album inside Gust
+- Fixed songs that could leave the seek bar as a flat line, such as high-resolution files
+- The seek bar now fills in while a song is being read, and appears at once next time
+
 ## 0.2
 
 - Redrew the scene with denser, uneven grass, winds from several directions and volumetric fog

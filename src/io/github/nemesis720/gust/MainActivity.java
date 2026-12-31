@@ -9,12 +9,13 @@ import android.text.*;
 import android.view.*;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.*;
+import java.io.IOException;
 import java.util.*;
 
 /** Two screens: the library, and the field with the song that is playing. */
 public final class MainActivity extends Activity implements Library.Listener, Player.Listener, Decoder.Done {
-    private static final int PICK = 1;
-    private static final int SONGS = 0, ALBUMS = 1, ARTISTS = 2;
+    private static final int PICK = 1, ALLOW = 2;
+    private static final int SONGS = 0, ALBUMS = 1, ARTISTS = 2, PLAYLISTS = 3;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -26,7 +27,11 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private float dp;
     private boolean visible, open;            // open: the playing screen is showing
     private int tab;
-    private String group;                     // the opened album or artist
+    private String group;                     // the opened album, artist or playlist
+    private String adding;                    // the playlist you are choosing songs for
+    private final Set<String> chosen = new LinkedHashSet<String>();
+    private String[] waiting;                 // a change to a file that needs your permission first
+    private Runnable emptyAction;
     private Decoder decoder;
     private String loudFor;
     private float[] loud, sway;
@@ -35,15 +40,17 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
 
     private FrameLayout root;
     private LinearLayout shelf, bar, empty;
+    private TextView done;
+    private HorizontalScrollView tabScroll;
     private FrameLayout stage;
     private SceneView scene;
     private ListView listView;
     private final Rows rows = new Rows();
     private TextView heading, status, emptyText, emptyButton, barTitle, barArtist, title, artist, elapsed, total;
-    private final TextView[] tabs = new TextView[3];
+    private final TextView[] tabs = new TextView[4];
     private LinearLayout tabRow;
     private EditText search;
-    private ImageView back, find, barPlay, playButton, shuffle, repeat;
+    private ImageView back, find, plus, barPlay, playButton, shuffle, repeat;
     private WaveBar wave;
     private boolean dragging;
 
@@ -70,6 +77,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         library.listener = this;
         player.listener = this;
         if (state != null) { tab = state.getInt("tab"); group = state.getString("group"); }
+        if (tab == PLAYLISTS && group != null && !library.store.names().contains(group)) group = null;
         showStage((state != null && state.getBoolean("open") || getIntent().getBooleanExtra("playing", false)) && player.track() != null);
         refreshList();
         playerChanged();
@@ -95,6 +103,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
 
     @Override public void onBackPressed() {
         if (open) showStage(false);
+        else if (adding != null) stopAdding();
         else if (search.getVisibility() == View.VISIBLE) closeSearch();
         else if (group != null) { group = null; refreshList(); }
         else super.onBackPressed();
@@ -200,23 +209,27 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             @Override public void afterTextChanged(Editable s) { refreshList(); }
         });
         find = button(R.drawable.search, "Search", 48, new View.OnClickListener() { @Override public void onClick(View v) { openSearch(); } });
+        plus = button(R.drawable.add, "Add", 48, new View.OnClickListener() { @Override public void onClick(View v) { if (group == null) newPlaylist(null); else startAdding(group); } });
         ImageView more = button(R.drawable.more, "Menu", 48, new View.OnClickListener() { @Override public void onClick(View v) { menu(); } });
-        top.addView(back); top.addView(heading, fill(0, WRAP, 1)); top.addView(search, fill(0, px(52), 1)); top.addView(find); top.addView(more);
+        top.addView(back); top.addView(heading, fill(0, WRAP, 1)); top.addView(search, fill(0, px(52), 1)); top.addView(plus); top.addView(find); top.addView(more);
         shelf.addView(top);
 
         tabRow = box(LinearLayout.HORIZONTAL);
         tabRow.setPadding(px(8), 0, px(8), px(4));
-        String[] names = {"Songs", "Albums", "Artists"};
-        for (int i = 0; i < 3; i++) {
+        String[] names = {"Songs", "Albums", "Artists", "Playlists"};
+        for (int i = 0; i < 4; i++) {
             final int me = i;
             TextView t = tabs[i] = text(15, theme.soft, false);
             t.setText(names[i]); t.setGravity(Gravity.CENTER); t.setMinHeight(px(48)); t.setPadding(px(12), 0, px(12), 0);
-            t.setPadding(px(18), 0, px(18), 0); t.setMinHeight(px(40));
+            t.setPadding(px(16), 0, px(16), 0); t.setMinHeight(px(40));
             t.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { tab = me; group = null; refreshList(); listView.setSelection(0); } });
             LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(WRAP, px(40)); at.leftMargin = px(4); at.topMargin = at.bottomMargin = px(4);
             tabRow.addView(t, at);
         }
-        shelf.addView(tabRow);
+        tabScroll = new HorizontalScrollView(ui);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabRow);
+        shelf.addView(tabScroll);
 
         status = text(13, theme.soft, false);
         status.setPadding(px(20), px(2), px(20), px(8));
@@ -226,6 +239,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         listView = new ListView(ui);
         listView.setDivider(null); listView.setAdapter(rows); listView.setFastScrollEnabled(true); listView.setSelector(ripple(false));
         listView.setOnItemClickListener(new AdapterView.OnItemClickListener() { @Override public void onItemClick(AdapterView<?> a, View v, int i, long id) { rows.tapped(i); } });
+        listView.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() { @Override public boolean onItemLongClick(AdapterView<?> a, View v, int i, long id) { rows.more(i); return true; } });
         body.addView(listView);
         empty = box(LinearLayout.VERTICAL);
         empty.setGravity(Gravity.CENTER); empty.setPadding(px(36), 0, px(36), px(40));
@@ -234,11 +248,21 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         emptyButton = text(16, theme.ink, false);
         emptyButton.setText("Choose music folder"); emptyButton.setGravity(Gravity.CENTER); emptyButton.setPadding(px(26), px(14), px(26), px(14));
         emptyButton.setBackground(pill(theme.accent, 26));
-        emptyButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { pick(); } });
+        emptyButton.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { if (emptyAction != null) emptyAction.run(); } });
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(WRAP, WRAP); gap.topMargin = px(24);
         empty.addView(emptyText); empty.addView(emptyButton, gap);
         body.addView(empty, new FrameLayout.LayoutParams(MATCH, MATCH));
         shelf.addView(body, fill(MATCH, 0, 1));
+
+        done = text(16, theme.ink, false);
+        done.setGravity(Gravity.CENTER); done.setMinHeight(px(52)); done.setBackground(pill(theme.accent, 26));
+        done.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) {
+            int n = library.store.add(adding, chosen);
+            say(n == 1 ? "Added 1 song" : "Added " + n + " songs");
+            stopAdding();
+        } });
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(MATCH, px(52)); wide.setMargins(px(20), px(6), px(20), px(14));
+        shelf.addView(done, wide);
 
         bar = box(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackground(pill(Theme.fade(theme.panel, .94f), 20)); bar.setPadding(px(20), px(10), px(8), px(10));
@@ -257,24 +281,266 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private final View.OnClickListener toggle = new View.OnClickListener() { @Override public void onClick(View v) { player.toggle(); } };
     private final View.OnClickListener next = new View.OnClickListener() { @Override public void onClick(View v) { player.next(); } };
 
-    /** Themes and folder actions. It stays open while you try themes on. */
-    private void menu() {
+    private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
+
+    /** A panel at the bottom of the screen. */
+    private Dialog sheet() {
         Dialog d = new Dialog(this, R.style.Sheet);
-        fillSheet(d);
         Window w = d.getWindow();
         w.setGravity(Gravity.BOTTOM);
         w.setLayout(MATCH, WRAP);
+        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        return d;
+    }
+
+    private LinearLayout page(Dialog d, String name, String note) {
+        LinearLayout l = box(LinearLayout.VERTICAL);
+        GradientDrawable back = new GradientDrawable(); back.setColor(theme.panel); back.setCornerRadius(px(26));
+        l.setPadding(px(20), px(22), px(20), px(14));
+        TextView head = text(20, theme.text, true);
+        head.setText(name); head.setPadding(px(4), 0, px(4), px(note == null ? 12 : 4));
+        l.addView(head);
+        if (note != null) l.addView(note(note));
+        ScrollView scroll = new ScrollView(ui);
+        scroll.setBackground(back);
+        scroll.addView(l);
+        FrameLayout edge = new FrameLayout(ui);
+        edge.setPadding(px(10), px(10), px(10), px(10));
+        edge.addView(scroll);
+        d.setContentView(edge);
+        return l;
+    }
+
+    private TextView note(String s) {
+        TextView t = text(14, theme.soft, false);
+        t.setSingleLine(false); t.setText(s); t.setLineSpacing(0, 1.15f); t.setPadding(px(4), 0, px(4), px(12));
+        return t;
+    }
+
+    private EditText field(LinearLayout l, String label, String value) {
+        TextView t = text(13, theme.soft, false);
+        t.setText(label); t.setPadding(px(4), px(6), 0, 0);
+        l.addView(t);
+        EditText e = new EditText(ui);
+        e.setText(value); e.setTextColor(theme.text); e.setTextSize(17); e.setSingleLine(true); e.setContentDescription(label);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setImeOptions(0x01000000 /* no learning */);
+        l.addView(e, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return e;
+    }
+
+    private void bigButton(LinearLayout l, String name, View.OnClickListener go) {
+        TextView t = text(16, theme.ink, false);
+        t.setText(name); t.setGravity(Gravity.CENTER); t.setBackground(pill(theme.accent, 24)); t.setOnClickListener(go);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(MATCH, px(50)); at.topMargin = px(14); at.bottomMargin = px(6);
+        l.addView(t, at);
+    }
+
+    private interface Named { String take(String name); }       // null when it worked, or what was wrong
+
+    private void askName(String head, String value, String action, final Named use) {
+        final Dialog d = sheet();
+        LinearLayout l = page(d, head, null);
+        final EditText e = field(l, "Name", value);
+        e.setSelection(e.length());
+        final TextView wrong = note("");
+        wrong.setTextColor(theme.accent); wrong.setVisibility(View.GONE); wrong.setPadding(px(4), px(8), px(4), 0);
+        l.addView(wrong);
+        bigButton(l, action, new View.OnClickListener() { @Override public void onClick(View v) {
+            String s = Library.cut(e.getText().toString().trim());
+            String problem = s.isEmpty() ? "Type a name first." : use.take(s);
+            if (problem == null) d.dismiss();
+            else { wrong.setText(problem); wrong.setVisibility(View.VISIBLE); }
+        } });
+        d.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        e.requestFocus();
+        d.show();
+    }
+
+    // ---- playlists
+    private static final String TAKEN = "You already have a playlist with that name.";
+
+    private static List<String> ids(List<Track> songs) { List<String> l = new ArrayList<String>(); for (Track t : songs) l.add(t.id); return l; }
+
+    /** songs: what goes into it at once, or null for an empty one. */
+    private void newPlaylist(final List<Track> songs) {
+        askName("New playlist", "", "Create", new Named() { @Override public String take(String name) {
+            if (!library.store.create(name)) return TAKEN;
+            if (songs != null) { library.store.add(name, ids(songs)); say("Added to " + name); refreshList(); }
+            else { tab = PLAYLISTS; group = name; startAdding(name); }
+            return null;
+        } });
+    }
+
+    private void addTo(final List<Track> songs) {
+        if (library.store.names().isEmpty()) { newPlaylist(songs); return; }
+        final Dialog d = sheet();
+        LinearLayout l = page(d, "Add to playlist", null);
+        sheetRow(l, "New playlist…", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); newPlaylist(songs); } });
+        for (final String name : library.store.names())
+            sheetRow(l, name, new View.OnClickListener() { @Override public void onClick(View v) {
+                d.dismiss();
+                int n = library.store.add(name, ids(songs));
+                say(n > 0 ? "Added to " + name : "Already in " + name);
+                refreshList();
+            } });
+        d.show();
+    }
+
+    private void startAdding(String name) {
+        adding = name;
+        chosen.clear();
+        search.setVisibility(View.VISIBLE);
+        search.setText("");
+        refreshList();
+        playerChanged();
+        listView.setSelection(0);
+    }
+    private void stopAdding() { adding = null; chosen.clear(); closeSearch(); playerChanged(); }
+
+    // ---- what you can do with a song, album, artist or playlist
+    private void songSheet(final Track t, final String list) {
+        final Dialog d = sheet();
+        fillSong(d, t, list);
+        d.show();
+    }
+
+    private void fillSong(final Dialog d, final Track t, final String list) {
+        LinearLayout l = page(d, t.title, t.artist.isEmpty() ? "Unknown artist" : t.artist);
+        final List<Track> one = new ArrayList<Track>(); one.add(t);
+        sheetRow(l, "Edit song details", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); editSong(t); } });
+        sheetRow(l, "Add to playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(one); } });
+        if (list == null) return;
+        final List<Track> now = rows.inPlaylist(list);
+        int at = -1;
+        for (int i = 0; i < now.size(); i++) if (now.get(i).id.equals(t.id)) at = i;
+        if (at > 0) moveRow(l, "Move up", d, t, list, now.get(at - 1).id);
+        if (at >= 0 && at + 1 < now.size()) moveRow(l, "Move down", d, t, list, now.get(at + 1).id);
+        sheetRow(l, "Remove from " + list, new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); library.store.remove(list, t.id); refreshList(); } });
+    }
+
+    /** Stays open, so a song can be moved several places. */
+    private void moveRow(LinearLayout l, String name, final Dialog d, final Track t, final String list, final String other) {
+        sheetRow(l, name, new View.OnClickListener() { @Override public void onClick(View v) { library.store.swap(list, t.id, other); refreshList(); fillSong(d, t, list); } });
+    }
+
+    private void groupSheet(final String name, final int kind) {
+        final Dialog d = sheet();
+        final List<Track> songs = rows.inside(name, kind);
+        LinearLayout l = page(d, name, songs.size() + (songs.size() == 1 ? " song" : " songs"));
+        if (!songs.isEmpty()) sheetRow(l, "Play", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); player.play(songs, 0); showStage(true); } });
+        if (kind == PLAYLISTS) {
+            sheetRow(l, "Add songs", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); group = name; startAdding(name); } });
+            sheetRow(l, "Rename", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); askName("Rename playlist", name, "Rename", new Named() { @Override public String take(String to) {
+                if (!library.store.rename(name, to)) return TAKEN;
+                if (name.equals(group)) group = to;
+                refreshList();
+                return null;
+            } }); } });
+            sheetRow(l, "Delete playlist", new View.OnClickListener() { @Override public void onClick(View v) {
+                LinearLayout sure = page(d, "Delete " + name + "?", "The songs stay in your library.");
+                bigButton(sure, "Delete playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); library.store.delete(name); group = null; refreshList(); } });
+                sheetRow(sure, "Keep it", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); } });
+            } });
+        } else {
+            final boolean album = kind == ALBUMS;
+            sheetRow(l, "Add to playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(songs); } });
+            sheetRow(l, album ? "Rename album" : "Rename artist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); askName(album ? "Rename album in Gust" : "Rename artist in Gust", name, "Rename", new Named() { @Override public String take(String to) {
+                Map<String, Store.Edit> all = new HashMap<String, Store.Edit>();
+                for (Track t : songs) all.put(t.id, editOf(t, t.title, album ? t.artist : to, album ? to : t.album));
+                if (name.equals(group)) group = to;
+                library.edit(all);
+                return null;
+            } }); } });
+        }
+        d.show();
+    }
+
+    // ---- song details
+    /** Null when it is just what the file says. */
+    private static Store.Edit editOf(Track t, String title, String artist, String album) {
+        return title.equals(t.fileTitle) && artist.equals(t.fileArtist) && album.equals(t.fileAlbum) ? null : new Store.Edit(title, artist, album);
+    }
+
+    private void editSong(final Track t) {
+        final Dialog d = sheet();
+        LinearLayout l = page(d, "Song details", null);
+        final EditText name = field(l, "Song name", t.title), by = field(l, "Artist", t.artist), on = field(l, "Album", t.album);
+        final CheckBox file = new CheckBox(ui);
+        file.setText("Also change the music file"); file.setTextColor(theme.text); file.setTextSize(16); file.setMinHeight(px(48));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(MATCH, WRAP); at.topMargin = px(10);
+        l.addView(file, at);
+        final TextView what = note("");
+        what.setPadding(px(4), 0, px(4), 0);
+        l.addView(what);
+        CompoundButton.OnCheckedChangeListener explain = new CompoundButton.OnCheckedChangeListener() { @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+            what.setText(on ? "Other music apps will show these names too. Works with MP3 and FLAC files." : "Only Gust will show these names. The file stays as it is.");
+        } };
+        file.setOnCheckedChangeListener(explain);
+        explain.onCheckedChanged(file, false);
+        bigButton(l, "Save", new View.OnClickListener() { @Override public void onClick(View v) {
+            String a = Library.cut(name.getText().toString().trim()), b = Library.cut(by.getText().toString().trim()), c = Library.cut(on.getText().toString().trim());
+            if (a.isEmpty()) a = t.fileTitle;
+            d.dismiss();
+            Map<String, Store.Edit> one = new HashMap<String, Store.Edit>();
+            one.put(t.id, editOf(t, a, b, c));
+            library.edit(one);
+            if (file.isChecked()) changeFile(new String[] {t.uri, t.id, a, b, c});
+        } });
+        if (library.store.edits.containsKey(t.id)) sheetRow(l, "Go back to the file's own details", new View.OnClickListener() { @Override public void onClick(View v) {
+            d.dismiss();
+            Map<String, Store.Edit> none = new HashMap<String, Store.Edit>();
+            none.put(t.id, null);
+            library.edit(none);
+        } });
+        d.show();
+    }
+
+    private void changeFile(final String[] to) {
+        if (library.canWrite()) { writeFile(to); return; }
+        waiting = to;
+        final Dialog d = sheet();
+        LinearLayout l = page(d, "Let Gust change files?", "So far Gust can only read your music folder. To let it change files there, choose the same folder once more. Your new names are already saved in Gust.");
+        bigButton(l, "Choose folder", new View.OnClickListener() { @Override public void onClick(View v) {
+            d.dismiss();
+            android.net.Uri tree = library.folder();
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            i.putExtra("android.provider.extra.INITIAL_URI", android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, android.provider.DocumentsContract.getTreeDocumentId(tree)));
+            try { startActivityForResult(i, ALLOW); } catch (ActivityNotFoundException e) { say("This phone has no folder picker"); }
+        } });
+        sheetRow(l, "Keep the names in Gust only", new View.OnClickListener() { @Override public void onClick(View v) { waiting = null; d.dismiss(); } });
+        d.show();
+    }
+
+    private void writeFile(final String[] to) {
+        say("Saving to the file…");
+        player.hold(to[0]);
+        final Context app = getApplicationContext();
+        final Player p = player;
+        final Library lib = library;
+        new Thread("edit") { @Override public void run() {
+            String problem = null;
+            try { FileEditor.apply(app, to[0], to[2], to[3], to[4]); }
+            catch (TagWriter.Unsupported e) { problem = "This kind of file can't be changed. The new names are saved in Gust."; }
+            catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("Gust", "File not changed", e); problem = "The file couldn't be changed. The new names are saved in Gust."; }
+            final String said = problem;
+            new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() {
+                p.unhold();
+                if (said == null) lib.fileSays(to[1], to[2], to[3], to[4]);
+                Toast.makeText(app, said == null ? "Saved to the file" : said, Toast.LENGTH_LONG).show();
+            } });
+        } }.start();
+    }
+
+    /** Themes and folder actions. It stays open while you try themes on. */
+    private void menu() {
+        Dialog d = sheet();
+        fillSheet(d);
         d.show();
     }
 
     private void fillSheet(final Dialog d) {
-        LinearLayout l = box(LinearLayout.VERTICAL);
-        GradientDrawable back = new GradientDrawable(); back.setColor(theme.panel); back.setCornerRadius(px(26));
-        l.setBackground(back);
-        l.setPadding(px(20), px(22), px(20), px(14));
-        TextView head = text(20, theme.text, true);
-        head.setText("Theme"); head.setPadding(px(4), 0, 0, px(14));
-        l.addView(head);
+        LinearLayout l = page(d, "Theme", null);
         LinearLayout row = box(LinearLayout.HORIZONTAL);
         for (int i = 0; i < Theme.ALL.length; i++) {
             final int me = i;
@@ -298,14 +564,16 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             row.addView(one, at);
         }
         l.addView(row);
+        final Track now = player.track();
+        if (open && now != null) {
+            final List<Track> one = new ArrayList<Track>(); one.add(now);
+            sheetRow(l, "Edit song details", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); editSong(now); } });
+            sheetRow(l, "Add this song to a playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(one); } });
+        }
         if (library.folder() != null) {
             sheetRow(l, "Look for new songs", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); library.scan(); } });
             sheetRow(l, "Change music folder", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); pick(); } });
         }
-        FrameLayout edge = new FrameLayout(ui);
-        edge.setPadding(px(10), 0, px(10), px(10));
-        edge.addView(l);
-        d.setContentView(edge);
     }
 
     private void sheetRow(LinearLayout l, String name, View.OnClickListener go) {
@@ -323,6 +591,15 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
+        if (request == ALLOW) {
+            String[] to = waiting;
+            waiting = null;
+            if (to == null || result != RESULT_OK || data == null || data.getData() == null) return;
+            if (!data.getData().equals(library.folder())) { say("That is a different folder, so the file wasn't changed."); return; }
+            try { library.allowWrite(); } catch (SecurityException e) { say("Android didn't allow changes in that folder."); return; }
+            writeFile(to);
+            return;
+        }
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
         if (!data.getData().equals(library.folder())) player.clear();
         group = null;
@@ -338,28 +615,45 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         search.setVisibility(View.GONE); refreshList();
     }
 
-    @Override public void libraryChanged() { refreshList(); }
+    @Override public void libraryChanged() { player.relabel(library.tracks); refreshList(); }
 
     private void refreshList() {
         boolean searching = search.getVisibility() == View.VISIBLE;
         List<Track> all = library.tracks;
         rows.show(all, searching ? search.getText().toString().trim() : null, searching ? SONGS : tab, searching ? null : group);
+        boolean lists = tab == PLAYLISTS && !searching;
         heading.setText(group != null ? group : "Gust");
         heading.setVisibility(searching ? View.GONE : View.VISIBLE);
+        search.setHint(adding != null ? "Choose songs" : "Search songs");
         back.setVisibility(searching || group != null ? View.VISIBLE : View.GONE);
         find.setVisibility(searching || all.isEmpty() ? View.GONE : View.VISIBLE);
-        tabRow.setVisibility(searching || group != null || all.isEmpty() ? View.GONE : View.VISIBLE);
-        for (int i = 0; i < 3; i++) { tabs[i].setTextColor(i == tab ? theme.ink : theme.text); tabs[i].setSelected(i == tab); tabs[i].setBackground(pill(i == tab ? theme.accent : Theme.fade(theme.ink, .35f), 20)); }
+        plus.setVisibility(lists && !all.isEmpty() ? View.VISIBLE : View.GONE);
+        plus.setContentDescription(group == null ? "New playlist" : "Add songs");
+        tabScroll.setVisibility(searching || group != null || all.isEmpty() ? View.GONE : View.VISIBLE);
+        for (int i = 0; i < 4; i++) { tabs[i].setTextColor(i == tab ? theme.ink : theme.text); tabs[i].setSelected(i == tab); tabs[i].setBackground(pill(i == tab ? theme.accent : Theme.fade(theme.ink, .35f), 20)); }
         int n = rows.getCount();
-        String what = rows.groups != null ? (tab == ALBUMS ? (n == 1 ? " album" : " albums") : (n == 1 ? " artist" : " artists")) : n == 1 ? " song" : " songs";
-        status.setText(library.scanning ? "Reading your folder…  " + all.size() + " songs" : n + what);
+        String what = rows.groups == null ? " song" : tab == ALBUMS ? " album" : tab == ARTISTS ? " artist" : " playlist";
+        done.setVisibility(adding != null && !chosen.isEmpty() ? View.VISIBLE : View.GONE);
+        done.setText(chosen.size() == 1 ? "Add 1 song" : "Add " + chosen.size() + " songs");
+        status.setText(library.scanning ? "Reading your folder…  " + all.size() + " songs" : adding != null ? "Tap songs to add them to " + adding : n + what + (n == 1 ? "" : "s"));
         status.setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
         empty.setVisibility(n == 0 ? View.VISIBLE : View.GONE);
-        emptyButton.setVisibility(all.isEmpty() && !library.scanning ? View.VISIBLE : View.GONE);
+        String offer = null;
+        if (all.isEmpty()) {
+            if (!library.scanning) offer = "Choose music folder";
+            emptyAction = new Runnable() { @Override public void run() { pick(); } };
+        } else if (lists) {
+            offer = group == null ? "New playlist" : "Add songs";
+            emptyAction = new Runnable() { @Override public void run() { if (group == null) newPlaylist(null); else startAdding(group); } };
+        }
+        emptyButton.setVisibility(offer != null ? View.VISIBLE : View.GONE);
+        if (offer != null) emptyButton.setText(offer);
         emptyText.setText(library.folder() == null ? "Choose the folder your music is in.\nGust can read that folder and nothing else on your phone."
                 : all.isEmpty() && library.scanning ? "Reading your folder…"
                 : all.isEmpty() && library.folderLost ? "Gust can't open your music folder any more. It may have been moved or deleted."
-                : all.isEmpty() ? "There are no songs in this folder." : "No songs match.");
+                : all.isEmpty() ? "There are no songs in this folder."
+                : lists ? (group == null ? "You have no playlists yet." : "This playlist is empty.")
+                : adding != null && search.length() == 0 ? "All your songs are already in this playlist." : "No songs match.");
     }
 
     /** Songs, or the names of albums and artists. */
@@ -372,7 +666,12 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
 
         void show(List<Track> all, String query, int by, String only) {
             groups = null; songs = new ArrayList<Track>(); sizes.clear();
-            if (by != SONGS && only == null) {
+            if (by == PLAYLISTS && only == null) {
+                groups = library.store.names();
+                for (String name : groups) sizes.put(name, inPlaylist(name).size());
+            } else if (by == PLAYLISTS) {
+                songs = inPlaylist(only);
+            } else if (by != SONGS && only == null) {
                 Set<String> names = new TreeSet<String>(new Comparator<String>() {
                     final java.text.Collator c = java.text.Collator.getInstance();
                     @Override public int compare(String a, String b) { int k = c.compare(a, b); return k != 0 ? k : a.compareTo(b); }
@@ -380,18 +679,54 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
                 for (Track t : all) { String k = key(t, by); names.add(k); Integer n = sizes.get(k); sizes.put(k, n == null ? 1 : n + 1); }
                 groups = new ArrayList<String>(names);
             } else {
+                Set<String> already = adding == null ? null : new HashSet<String>(library.store.songs(adding));
                 String q = query == null ? "" : query.toLowerCase(Locale.getDefault());
                 for (Track t : all) {
+                    if (already != null && already.contains(t.id)) continue;
                     if (only != null && by != SONGS && !key(t, by).equals(only)) continue;
                     if (!q.isEmpty() && !(t.title + "\n" + t.artist + "\n" + t.album).toLowerCase(Locale.getDefault()).contains(q)) continue;
                     songs.add(t);
                 }
-                if (only != null && by == ALBUMS) Collections.sort(songs, new Comparator<Track>() { @Override public int compare(Track a, Track b) { return Integer.compare(a.number, b.number); } });
+                if (only != null && by == ALBUMS) byNumber(songs);
             }
             notifyDataSetChanged();
         }
 
+        /** The playlist's songs that are in the folder now, in your order. */
+        List<Track> inPlaylist(String name) {
+            Map<String, Track> now = new HashMap<String, Track>();
+            for (Track t : library.tracks) now.put(t.id, t);
+            List<Track> l = new ArrayList<Track>();
+            for (String id : library.store.songs(name)) if (now.containsKey(id)) l.add(now.get(id));
+            return l;
+        }
+
+        List<Track> inside(String name, int by) {
+            if (by == PLAYLISTS) return inPlaylist(name);
+            List<Track> l = new ArrayList<Track>();
+            for (Track t : library.tracks) if (key(t, by).equals(name)) l.add(t);
+            if (by == ALBUMS) byNumber(l);
+            return l;
+        }
+
+        private void byNumber(List<Track> l) { Collections.sort(l, new Comparator<Track>() { @Override public int compare(Track a, Track b) { return Integer.compare(a.number, b.number); } }); }
+
+        void more(int i) {
+            if (i >= getCount()) return;
+            if (adding != null) { tapped(i); return; }
+            if (groups != null) groupSheet(groups.get(i), tab);
+            else songSheet(songs.get(i), tab == PLAYLISTS && search.getVisibility() != View.VISIBLE ? group : null);
+        }
+
         void tapped(int i) {
+            if (adding != null) {
+                String id = songs.get(i).id;
+                if (!chosen.remove(id)) chosen.add(id);
+                done.setVisibility(chosen.isEmpty() ? View.GONE : View.VISIBLE);
+                done.setText(chosen.size() == 1 ? "Add 1 song" : "Add " + chosen.size() + " songs");
+                notifyDataSetChanged();
+                return;
+            }
             if (groups != null) { group = groups.get(i); refreshList(); listView.setSelection(0); return; }
             if (search.getVisibility() == View.VISIBLE) ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(search.getWindowToken(), 0);
             player.play(songs, i);
@@ -401,22 +736,42 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         @Override public int getCount() { return groups != null ? groups.size() : songs.size(); }
         @Override public Object getItem(int i) { return groups != null ? groups.get(i) : songs.get(i); }
         @Override public long getItemId(int i) { return i; }
-        @Override public View getView(int i, View v, ViewGroup parent) {
+        @Override public View getView(final int i, View v, ViewGroup parent) {
             LinearLayout l = (LinearLayout) v;
             if (l == null) {
-                l = box(LinearLayout.VERTICAL);
-                l.setPadding(px(20), px(10), px(28), px(10)); l.setMinimumHeight(px(60)); l.setGravity(Gravity.CENTER_VERTICAL);
-                l.addView(text(17, theme.text, false)); l.addView(text(13, theme.soft, false));
+                l = box(LinearLayout.HORIZONTAL);
+                l.setPadding(px(20), px(8), px(6), px(8)); l.setMinimumHeight(px(64)); l.setGravity(Gravity.CENTER_VERTICAL);
+                l.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);         // or the row itself could not be tapped
+                LinearLayout words = box(LinearLayout.VERTICAL);
+                words.addView(text(17, theme.text, false)); words.addView(text(13, theme.soft, false));
+                l.addView(words, fill(0, WRAP, 1));
+                ImageView more = button(R.drawable.more, "More", 48, null);
+                more.setFocusable(false);
+                l.addView(more);
             }
-            TextView a = (TextView) l.getChildAt(0), b = (TextView) l.getChildAt(1);
+            LinearLayout words = (LinearLayout) l.getChildAt(0);
+            TextView a = (TextView) words.getChildAt(0), b = (TextView) words.getChildAt(1);
+            ImageView more = (ImageView) l.getChildAt(1);
+            more.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { more(i); } });
+            more.setImageResource(R.drawable.more);
+            more.setColorFilter(theme.soft);
             if (groups != null) {
-                int n = sizes.get(groups.get(i));
+                Integer n = sizes.get(groups.get(i));
                 a.setText(groups.get(i)); b.setText(n + (n == 1 ? " song" : " songs")); a.setTextColor(theme.text);
+                more.setContentDescription("More for " + groups.get(i));
             } else {
                 Track t = songs.get(i), now = player.track();
                 a.setText(t.title);
                 b.setText((t.artist.isEmpty() ? "Unknown artist" : t.artist) + (t.ms > 0 ? "  ·  " + time(t.ms) : ""));
                 a.setTextColor(now != null && now.uri.equals(t.uri) ? theme.accent : theme.text);
+                more.setContentDescription("More for " + t.title);
+                if (adding != null) {
+                    boolean in = chosen.contains(t.id);
+                    more.setImageResource(in ? R.drawable.check : R.drawable.add);
+                    more.setColorFilter(in ? theme.accent : theme.soft);
+                    more.setContentDescription(in ? t.title + ", chosen" : "Choose " + t.title);
+                    a.setTextColor(in ? theme.accent : theme.text);
+                }
             }
             return l;
         }
@@ -479,6 +834,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private void showStage(boolean on) {
         boolean moved = on != open;
         open = on;
+        if (on && adding != null) stopAdding();
         if (on && search.getVisibility() == View.VISIBLE) closeSearch();
         final View in = on ? stage : shelf, out = on ? shelf : stage;
         in.animate().cancel(); out.animate().cancel();
@@ -511,7 +867,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         Track t = player.track();
         if (t == null && open) { showStage(false); return; }
         boolean on = player.playing();
-        bar.setVisibility(t == null ? View.GONE : View.VISIBLE);
+        bar.setVisibility(t == null || adding != null ? View.GONE : View.VISIBLE);
         rows.notifyDataSetChanged();
         if (t != null) {
             String by = t.artist.isEmpty() ? "Unknown artist" : t.artist;
@@ -556,7 +912,7 @@ scene.set(theme, visible && on, open, calm);
         if (decoder != null) decoder.cancelled = true;
         loudFor = t.uri; loud = sway = null;
         wave.setLoudness(null);
-        decoder = new Decoder(getApplicationContext(), t.uri, this);
+        decoder = new Decoder(getApplicationContext(), t, this);
         decoder.start();
     }
 

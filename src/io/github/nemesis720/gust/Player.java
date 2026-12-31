@@ -28,6 +28,7 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
     private MediaPlayer media;
     private boolean ready, wanted, resumeAfterFocus, focused, noisyOn;
     private int startAt, failures;
+    private String held;
     Listener listener;           // the screen
     Runnable service;            // the notification
 
@@ -61,6 +62,29 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
     int duration() {
         try { if (ready && media.getDuration() > 0) return media.getDuration(); } catch (IllegalStateException e) { /* use the tag */ }
         return track() == null ? 0 : track().ms;
+    }
+
+    /** The library changed: show the new names of the songs in the queue. */
+    void relabel(List<Track> all) {
+        Map<String, Track> now = new HashMap<String, Track>();
+        for (Track t : all) now.put(t.uri, t);
+        boolean any = false;
+        for (int i = 0; i < list.size(); i++) { Track t = now.get(list.get(i).uri); if (t != null && t != list.get(i)) { list.set(i, t); any = true; } }
+        if (any) changed();
+    }
+
+    /** Lets go of a file while it is being changed, then carries on from the same place. */
+    void hold(String uri) {
+        held = uri;
+        if (track() == null || !track().uri.equals(uri) || media == null) return;
+        int at = position();
+        close();
+        startAt = at;
+    }
+    void unhold() {
+        String was = held;
+        held = null;
+        if (media == null && wanted && track() != null && track().uri.equals(was)) open(true, startAt);
     }
 
     // ---- controls
@@ -119,6 +143,7 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
         startAt = at;
         Track t = track();
         if (t == null) { wanted = false; changed(); return; }
+        if (t.uri.equals(held)) { changed(); return; }       // unhold() opens it
         media = new MediaPlayer();
         media.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
         media.setOnPreparedListener(this);

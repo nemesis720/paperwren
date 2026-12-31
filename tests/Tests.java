@@ -1,10 +1,11 @@
 package io.github.nemesis720.gust;
-import java.nio.ShortBuffer;
+import java.io.*;
+import java.nio.*;
 import java.util.*;
 public class Tests {
     static int n;
     static void is(boolean ok, String what) { n++; if (!ok) throw new AssertionError(what); }
-    public static void main(String[] x) {
+    public static void main(String[] x) throws Exception {
         Queue q = new Queue(new Random(1));
         is(q.current() == -1 && q.next(true) == -1 && q.previous() == -1, "empty");
         q.start(3, 1);
@@ -26,7 +27,7 @@ public class Tests {
         }
         Loudness l = new Loudness(44100, 2); short[] a = new short[44100 * 2 * 2];
         for (int i = 0; i < a.length; i++) a[i] = (short) (Math.sin(i * .05) * (i < a.length / 2 ? 300 : 3000));
-        l.add(ShortBuffer.wrap(a)); float[] f = l.finish();
+        ByteBuffer raw = ByteBuffer.allocate(a.length * 2).order(ByteOrder.LITTLE_ENDIAN); raw.asShortBuffer().put(a); l.add(raw, Loudness.PCM16); float[] f = l.finish();
         is(f.length == 40, "40 steps in 2 seconds"); is(f[5] < .15 && f[35] > .9, "quiet then loud");
         float[] beat = new float[400]; for (int i = 0; i < 400; i++) beat[i] = .8f + .15f * (float) Math.sin(i * .2);
         float lo = 1, hi = 0; float[] sw = Loudness.sway(beat); for (int i = 100; i < 300; i++) { lo = Math.min(lo, sw[i]); hi = Math.max(hi, sw[i]); is(sw[i] >= 0 && sw[i] <= 1, "sway range"); }
@@ -39,6 +40,29 @@ public class Tests {
         is(Library.isAudio("a.FLAC", null) && Library.isAudio("a", "audio/mpeg") && !Library.isAudio("a.m3u", "audio/x-mpegurl") && !Library.isAudio("cover.jpg", "image/jpeg"), "audio files");
         is(MainActivity.time(3723000).equals("1:02:03") && MainActivity.time(65000).equals("1:05"), "times");
         is(WaveBar.squeeze(new float[] {0, 1, .5f, .5f}, 2)[0] == .5f && WaveBar.squeeze(new float[] {1, 1}, 5).length == 5, "bars");
+        int[] kinds = {Loudness.PCM8, Loudness.PCM16, Loudness.PCM24, Loudness.PCM32, Loudness.FLOAT};
+        for (int kind : kinds) {
+            Loudness k = new Loudness(8000, 1); ByteBuffer b = ByteBuffer.allocate(64000).order(ByteOrder.LITTLE_ENDIAN);
+            for (int i = 0; i < 16000; i++) {
+                double v = Math.sin(i * .3) * (i < 8000 ? .1 : .8);
+                if (kind == Loudness.PCM8) b.put((byte) Math.round(v * 127 + 128)); else if (kind == Loudness.PCM16) b.putShort((short) (v * 32767));
+                else if (kind == Loudness.PCM32) b.putInt((int) (v * 2147483647d)); else if (kind == Loudness.FLOAT) b.putFloat((float) v);
+                else { int q24 = (int) (v * 8388607); b.put((byte) q24); b.put((byte) (q24 >> 8)); b.put((byte) (q24 >> 16)); }
+            }
+            b.flip(); k.add(b, kind); float[] so = k.soFar(100); float[] g = k.finish();
+            is(g.length == 40 && Math.abs(g[5] - .125) < .02 && g[30] > .97 && so.length == 100 && so[99] == 0, "sample format " + kind);
+        }
+        File f0 = File.createTempFile("gust", ""); f0.delete();
+        Store st = new Store(f0);
+        is(st.create("Rain") && !st.create("rain") && !st.create("") && st.create("Run"), "playlist names");
+        is(st.add("Rain", Arrays.asList("a", "b", "a", "c")) == 3 && st.add("Rain", Arrays.asList("b")) == 0, "no song twice in a list");
+        st.swap("Rain", "a", "c"); st.remove("Rain", "b");
+        is(st.rename("Rain", "RAIN") && !st.rename("RAIN", "Run") && st.names().equals(Arrays.asList("RAIN", "Run")), "rename keeps the order");
+        Map<String, Store.Edit> ch = new HashMap<String, Store.Edit>(); ch.put("a", new Store.Edit("\u0997\u09be\u09a8", "", "x")); ch.put("b", new Store.Edit("t", "u", "v")); st.edit(ch);
+        ch.clear(); ch.put("b", null); st.edit(ch);
+        Store again = new Store(f0);
+        is(again.songs("RAIN").equals(Arrays.asList("c", "a")) && again.edits.size() == 1 && again.edits.get("a").title.equals("\u0997\u09be\u09a8"), "saved and read back");
+        again.delete("Run"); is(new Store(f0).names().size() == 1, "delete"); f0.delete();
         System.out.println(n + " checks passed");
     }
 }

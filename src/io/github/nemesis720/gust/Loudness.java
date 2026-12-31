@@ -10,9 +10,20 @@ final class Loudness {
 
     Loudness(int sampleRate, int channels) { perStep = Math.max(1, sampleRate * Math.max(1, channels) * STEP_MS / 1000); }
 
-    void add(java.nio.ShortBuffer s) {
-        while (s.hasRemaining()) {
-            float v = s.get() / 32768f;
+    /** Sample formats, numbered as Android does. */
+    static final int PCM16 = 2, PCM8 = 3, FLOAT = 4, PCM24 = 21, PCM32 = 22;
+
+    static boolean knows(int format) { return format == PCM16 || format == PCM8 || format == FLOAT || format == PCM24 || format == PCM32; }
+
+    void add(java.nio.ByteBuffer b, int format) {
+        int size = format == PCM8 ? 1 : format == PCM16 ? 2 : format == PCM24 ? 3 : 4;
+        while (b.remaining() >= size) {
+            float v;
+            if (format == PCM16) v = b.getShort() / 32768f;
+            else if (format == FLOAT) v = b.getFloat();
+            else if (format == PCM32) v = b.getInt() / 2147483648f;
+            else if (format == PCM8) v = ((b.get() & 255) - 128) / 128f;
+            else { int low = b.get() & 255, mid = b.get() & 255; v = (b.get() << 16 | mid << 8 | low) / 8388608f; }
             sum += v * v;
             if (++inStep == perStep) flush();
         }
@@ -27,9 +38,15 @@ final class Loudness {
     /** Scaled so the loud parts of a quiet recording still move the grass. */
     float[] finish() {
         if (inStep > 0) flush();
-        float[] out = java.util.Arrays.copyOf(steps, count);
+        return soFar(count);
+    }
+
+    /** What is known up to now, with silence for the rest of the expected length. */
+    float[] soFar(int length) {
+        float[] out = java.util.Arrays.copyOf(steps, Math.max(length, count));
+        java.util.Arrays.fill(out, count, out.length, 0);
         if (count == 0) return out;
-        float[] sorted = out.clone();
+        float[] sorted = java.util.Arrays.copyOf(steps, count);
         java.util.Arrays.sort(sorted);
         float top = Math.max(.01f, sorted[(int) ((count - 1) * .97f)]);
         for (int i = 0; i < count; i++) out[i] = Math.min(1, out[i] / top);
