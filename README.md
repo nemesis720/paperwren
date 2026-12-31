@@ -6,6 +6,23 @@ A small, offline music player for Android. It plays the songs in one folder you 
 
 **Download:** [Gust 0.3 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
 
+## Screenshots
+
+<table>
+  <tr>
+    <th>Storm</th>
+    <th>Evening</th>
+    <th>Night</th>
+    <th>Music library</th>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/storm.png" alt="Gust player in the Storm theme" width="190"></td>
+    <td><img src="docs/screenshots/evening.png" alt="Gust player in the Evening theme" width="190"></td>
+    <td><img src="docs/screenshots/night.png" alt="Gust player in the Night theme" width="190"></td>
+    <td><img src="docs/screenshots/library.png" alt="Gust music library in the Night theme" width="190"></td>
+  </tr>
+</table>
+
 ## Features
 
 **Music**
