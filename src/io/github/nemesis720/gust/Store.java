@@ -3,7 +3,7 @@ package io.github.nemesis720.gust;
 import java.io.*;
 import java.util.*;
 
-/** What you made in the app: playlists, and names you changed. Songs are known by their place in the folder. */
+/** What you made in the app: playlists, names you changed and pictures you chose. Songs are known by their place in the folder. */
 final class Store {
     static final class Edit {
         final String title, artist, album;
@@ -14,6 +14,8 @@ final class Store {
     private final File file;
     /** Replaced on every change and never edited, so other threads can read it. */
     volatile Map<String, Edit> edits = new HashMap<String, Edit>();
+    /** Song to the name of its picture. Replaced and never edited, like the names. */
+    volatile Map<String, String> covers = new HashMap<String, String>();
     private final LinkedHashMap<String, List<String>> lists = new LinkedHashMap<String, List<String>>();
 
     Store(File file) { this.file = file; load(); }
@@ -24,6 +26,14 @@ final class Store {
         Map<String, Edit> next = new HashMap<String, Edit>(edits);
         for (Map.Entry<String, Edit> e : changes.entrySet()) if (e.getValue() == null) next.remove(e.getKey()); else next.put(e.getKey(), e.getValue());
         edits = next;
+        save();
+    }
+
+    /** Null goes back to the picture in the file. */
+    void cover(Collection<String> ids, String name) {
+        Map<String, String> next = new HashMap<String, String>(covers);
+        for (String id : ids) if (name == null) next.remove(id); else next.put(id, name);
+        covers = next;
         save();
     }
 
@@ -73,18 +83,21 @@ final class Store {
         save();
     }
 
-    /** Files were moved or renamed: their playlists and names follow them. */
+    /** Files were moved or renamed: their playlists, names and pictures follow them. */
     void move(Map<String, String> places) {
+        Map<String, String> art = new HashMap<String, String>(covers);
         Map<String, Edit> next = new HashMap<String, Edit>(edits);
         for (Map.Entry<String, String> e : places.entrySet()) {
             Edit was = next.remove(e.getKey());
             if (was != null) next.put(e.getValue(), was);
+            String picture = art.remove(e.getKey());
+            if (picture != null) art.put(e.getValue(), picture);
             for (List<String> l : lists.values()) {
                 int i = l.indexOf(e.getKey());
                 if (i >= 0 && !l.contains(e.getValue())) l.set(i, e.getValue());
             }
         }
-        edits = next;
+        edits = next; covers = art;
         save();
     }
 
@@ -105,6 +118,8 @@ final class Store {
                     o.writeUTF(e.getKey()); o.writeInt(e.getValue().size());
                     for (String id : e.getValue()) o.writeUTF(id);
                 }
+                o.writeInt(covers.size());               // from 0.5 on; older versions stop reading before it
+                for (Map.Entry<String, String> e : covers.entrySet()) { o.writeUTF(e.getKey()); o.writeUTF(e.getValue()); }
                 o.flush();
                 raw.getFD().sync();
             } finally { o.close(); }
@@ -127,6 +142,9 @@ final class Store {
                     for (int k = i.readInt(); k > 0; k--) l.add(i.readUTF());
                     lists.put(name, l);
                 }
+                Map<String, String> c = new HashMap<String, String>();
+                for (int n = i.readInt(); n > 0; n--) c.put(i.readUTF(), i.readUTF());
+                covers = c;
             } finally { i.close(); }
         } catch (IOException e) { /* keep what could be read */ }
     }

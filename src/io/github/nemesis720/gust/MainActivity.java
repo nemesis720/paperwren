@@ -14,7 +14,8 @@ import java.util.*;
 
 /** Two screens: the library, and the field with the song that is playing. */
 public final class MainActivity extends Activity implements Library.Listener, Player.Listener, Decoder.Done {
-    private static final int PICK = 1, ALLOW = 2;
+    private static final int PICK = 1, ALLOW = 2, PICTURE = 3;
+    private static final int AUTO = 0, ALWAYS = 1, STILL = 2;          // how the scene moves
     private static final int SONGS = 0, ALBUMS = 1, ARTISTS = 2, PLAYLISTS = 3;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT, WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -31,6 +32,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private String adding;                    // the playlist you are choosing songs for
     private final Set<String> chosen = new LinkedHashSet<String>();
     private String[] waiting;                 // a change to a file that needs your permission first
+    private ArrayList<String> covering;       // the songs you are choosing a picture for
     private Runnable emptyAction;
     private Decoder decoder;
     private String loudFor;
@@ -49,7 +51,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private TextView heading, status, emptyText, emptyButton, barTitle, barArtist, title, artist, elapsed, total;
     private final TextView[] tabs = new TextView[4];
     private LinearLayout tabRow, statusRow;
-    private ImageView refresh;
+    private ImageView refresh, barArt;
     private EditText search;
     private ImageView back, find, plus, barPlay, playButton, shuffle, repeat;
     private WaveBar wave;
@@ -58,6 +60,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     @Override protected void onCreate(Bundle state) {
         setTheme(Theme.saved(this).style);
         super.onCreate(state);
+        registerReceiver(saver, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
         dp = getResources().getDisplayMetrics().density;
         prefs = getSharedPreferences("gust", 0);
         library = Library.get(this);
@@ -77,7 +80,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         setContentView(root);
         library.listener = this;
         player.listener = this;
-        if (state != null) { tab = state.getInt("tab"); group = state.getString("group"); }
+        if (state != null) { tab = state.getInt("tab"); group = state.getString("group"); covering = state.getStringArrayList("covering"); }
         if (tab == PLAYLISTS && group != null && !library.store.names().contains(group)) group = null;
         showStage((state != null && state.getBoolean("open") || getIntent().getBooleanExtra("playing", false)) && player.track() != null);
         refreshList();
@@ -85,7 +88,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     }
 
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (i.getBooleanExtra("playing", false) && player.track() != null) showStage(true); }
-    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putBoolean("open", open); b.putInt("tab", tab); b.putString("group", group); }
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putBoolean("open", open); b.putInt("tab", tab); b.putString("group", group); b.putStringArrayList("covering", covering); }
     @Override protected void onStart() { super.onStart(); visible = true; if (scene != null) scene.onResume(); playerChanged(); library.glance(); }
     @Override protected void onStop() {
         visible = false;
@@ -95,6 +98,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         super.onStop();
     }
     @Override protected void onDestroy() {
+        unregisterReceiver(saver);
         if (decoder != null) decoder.cancelled = true;
         if (library.listener == this) library.listener = null;
         if (player.listener == this) player.listener = null;
@@ -181,6 +185,36 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
     private Drawable pill(int colour, float radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(colour); d.setCornerRadius(px(radius));
         return new RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.fade(colour == theme.accent ? theme.ink : theme.accent, .25f)), d, null);
+    }
+
+    /** A square for album art, with a tuft of grass until there is a picture. */
+    private ImageView frame(float radius) {
+        ImageView v = new ImageView(ui);
+        GradientDrawable d = new GradientDrawable(); d.setColor(Theme.fade(theme.panel, .8f)); d.setCornerRadius(px(radius));
+        v.setBackground(d);
+        v.setClipToOutline(true);
+        return v;
+    }
+
+    /** onlyWithArt: the square goes away when the song has no picture. */
+    private void picture(final ImageView v, Track t, int px, final boolean onlyWithArt) {
+        final String key = Covers.key(t);
+        if (key.equals(v.getTag())) return;
+        v.setTag(key);
+        if (!onlyWithArt) noPicture(v);
+        Covers.get(this).want(t, px, new Covers.Got() { @Override public void cover(android.graphics.Bitmap b) {
+            if (!key.equals(v.getTag())) return;             // the row shows another song by now
+            if (onlyWithArt) v.setVisibility(b == null ? View.GONE : View.VISIBLE);
+            if (b == null) { noPicture(v); return; }
+            v.clearColorFilter(); v.setPadding(0, 0, 0, 0); v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            v.setImageBitmap(b);
+        } });
+    }
+
+    private void noPicture(ImageView v) {
+        int pad = v.getLayoutParams().width / 4;
+        v.setPadding(pad, pad, pad, pad); v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        v.setImageResource(R.drawable.blade); v.setColorFilter(Theme.fade(theme.soft, .55f));
     }
 
     private LinearLayout box(int direction) { LinearLayout l = new LinearLayout(ui); l.setOrientation(direction); return l; }
@@ -272,7 +306,11 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         shelf.addView(done, wide);
 
         bar = box(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackground(pill(Theme.fade(theme.panel, .94f), 20)); bar.setPadding(px(20), px(10), px(8), px(10));
+        bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackground(pill(Theme.fade(theme.panel, .94f), 20)); bar.setPadding(px(16), px(10), px(8), px(10));
+        barArt = frame(10);
+        barArt.setVisibility(View.GONE);
+        LinearLayout.LayoutParams small = new LinearLayout.LayoutParams(px(44), px(44)); small.rightMargin = px(12);
+        bar.addView(barArt, small);
         LinearLayout words = box(LinearLayout.VERTICAL);
         barTitle = text(16, theme.text, false); barArtist = text(13, theme.soft, false);
         words.addView(barTitle); words.addView(barArtist);
@@ -416,6 +454,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         LinearLayout l = page(d, t.title, t.artist.isEmpty() ? "Unknown artist" : t.artist);
         final List<Track> one = new ArrayList<Track>(); one.add(t);
         sheetRow(l, "Edit song details", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); editSong(t); } });
+        sheetRow(l, "Album art", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); artSheet(t); } });
         sheetRow(l, "Add to playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(one); } });
         if (list == null) return;
         final List<Track> now = rows.inPlaylist(list);
@@ -451,6 +490,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             } });
         } else {
             final boolean album = kind == ALBUMS;
+            if (album) sheetRow(l, "Album art", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); artSheet(name, songs, null); } });
             sheetRow(l, "Add to playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(songs); } });
             sheetRow(l, album ? "Rename album" : "Rename artist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); askName(album ? "Rename album in Gust" : "Rename artist in Gust", name, "Rename", new Named() { @Override public String take(String to) {
                 Map<String, Store.Edit> all = new HashMap<String, Store.Edit>();
@@ -539,6 +579,173 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         } }.start();
     }
 
+    // ---- album art
+    private void artSheet(Track t) {
+        List<Track> one = new ArrayList<Track>(), album = new ArrayList<Track>();
+        one.add(t);
+        for (Track k : library.tracks) if (!t.album.isEmpty() && k.album.equals(t.album)) album.add(k);
+        artSheet(t.title, one, album.size() > 1 ? album : null);
+    }
+
+    /** album: the other songs that could take the same picture, or null. */
+    private void artSheet(String name, final List<Track> songs, final List<Track> album) {
+        final Dialog d = sheet();
+        LinearLayout l = page(d, "Album art", name);
+        ImageView now = frame(18);
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(px(168), px(168)); at.gravity = Gravity.CENTER_HORIZONTAL; at.topMargin = px(4); at.bottomMargin = px(8);
+        l.addView(now, at);
+        Track face = face(songs);
+        now.setContentDescription("The picture now");
+        picture(now, face, Covers.LARGE, false);
+        final CheckBox all = new CheckBox(ui);
+        if (album != null) {
+            all.setText("Use it for all " + album.size() + " songs on " + songs.get(0).album);
+            all.setChecked(true); all.setTextColor(theme.text); all.setTextSize(16); all.setMinHeight(px(48));
+            l.addView(all, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        bigButton(l, "Choose a picture", new View.OnClickListener() { @Override public void onClick(View v) {
+            d.dismiss();
+            covering = new ArrayList<String>(ids(album != null && all.isChecked() ? album : songs));
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+            try { startActivityForResult(i, PICTURE); }
+            catch (ActivityNotFoundException e) { covering = null; say("This phone has no picture chooser"); }
+        } });
+        boolean mine = false;
+        for (Track t : album != null ? album : songs) mine |= t.cover != null;
+        if (mine) sheetRow(l, "Go back to the file's own picture", new View.OnClickListener() { @Override public void onClick(View v) {
+            d.dismiss();
+            library.cover(ids(album != null && all.isChecked() ? album : songs), null);
+        } });
+        l.addView(note("Only Gust shows the picture you choose. Your music files stay as they are."));
+        d.show();
+    }
+
+    /** The song whose picture stands for them all. */
+    private static Track face(List<Track> songs) { for (Track t : songs) if (t.cover != null) return t; return songs.get(0); }
+
+    private void takePicture(final android.net.Uri from) {
+        final List<String> songs = covering;
+        covering = null;
+        if (songs == null) return;
+        final Context app = getApplicationContext();
+        final Library lib = library;
+        new Thread("picture") { @Override public void run() {
+            String name = null;
+            try { name = Covers.keep(app, from); }
+            catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("Gust", "Picture not used", e); }
+            final String kept = name;
+            new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() {
+                if (kept != null) lib.cover(songs, kept);
+                else Toast.makeText(app, "That picture couldn't be opened", Toast.LENGTH_LONG).show();
+            } });
+        } }.start();
+    }
+
+    // ---- equalizer
+    private void equalizer() {
+        Dialog d = sheet();
+        fillSound(d);
+        d.show();
+    }
+
+    private void fillSound(final Dialog d) {
+        final Sound s = player.sound;
+        if (!s.open()) { page(d, "Equalizer", "This phone has no equalizer that apps can use."); return; }
+        LinearLayout l = page(d, "Equalizer", null);
+        final Switch on = new Switch(ui);
+        on.setText("Use the equalizer"); on.setTextColor(theme.text); on.setTextSize(16); on.setMinHeight(px(48)); on.setPadding(px(4), 0, px(4), 0);
+        l.addView(on, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        final TextView[] chips = new TextView[Sound.NAMES.length];
+        final SeekBar[] bars = new SeekBar[s.centres.length];
+        final TextView[] says = new TextView[bars.length];
+        final boolean[] filling = {false};
+        final Runnable show = new Runnable() { @Override public void run() {
+            filling[0] = true;
+            on.setChecked(s.on);
+            for (int i = 0; i < chips.length; i++) {
+                boolean it = i == s.preset;
+                chips[i].setTextColor(it ? theme.ink : theme.text); chips[i].setSelected(it);
+                chips[i].setBackground(pill(it ? theme.accent : Theme.fade(theme.text, .10f), 20));
+            }
+            for (int i = 0; i < bars.length; i++) {
+                bars[i].setProgress((s.levels[i] - s.low) / 100);
+                bars[i].setAlpha(s.on ? 1 : .45f);
+                says[i].setText(Sound.db(s.levels[i])); says[i].setAlpha(s.on ? 1 : .45f);
+            }
+            filling[0] = false;
+        } };
+        on.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() { @Override public void onCheckedChanged(CompoundButton b, boolean is) { if (!filling[0]) { s.turn(is); show.run(); } } });
+
+        LinearLayout row = box(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < chips.length; i++) {
+            final int me = i;
+            TextView t = chips[i] = text(15, theme.text, false);
+            t.setText(Sound.NAMES[i]); t.setGravity(Gravity.CENTER); t.setPadding(px(16), 0, px(16), 0);
+            t.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { s.choose(me); show.run(); } });
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(WRAP, px(40)); at.rightMargin = px(8);
+            row.addView(t, at);
+        }
+        HorizontalScrollView side = new HorizontalScrollView(ui);
+        side.setHorizontalScrollBarEnabled(false);
+        side.addView(row);
+        side.setPadding(0, px(8), 0, px(12));
+        l.addView(side);
+
+        for (int i = 0; i < bars.length; i++) {
+            final int me = i;
+            LinearLayout line = box(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = text(14, theme.soft, false);
+            name.setText(Sound.hz(s.centres[i])); name.setPadding(px(4), 0, 0, 0);
+            SeekBar b = bars[i] = new SeekBar(ui);
+            b.setMax((s.high - s.low) / 100); b.setContentDescription(Sound.hz(s.centres[i]));
+            b.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar k, int at, boolean user) { if (user && !filling[0]) { s.band(me, s.low + at * 100); show.run(); } }
+                @Override public void onStartTrackingTouch(SeekBar k) { }
+                @Override public void onStopTrackingTouch(SeekBar k) { s.save(); }
+            });
+            says[i] = text(14, theme.text, false);
+            says[i].setGravity(Gravity.END); says[i].setFontFeatureSettings("tnum"); says[i].setPadding(0, 0, px(4), 0);
+            line.addView(name, new LinearLayout.LayoutParams(px(72), WRAP));
+            line.addView(b, fill(0, px(48), 1));
+            line.addView(says[i], new LinearLayout.LayoutParams(px(60), WRAP));
+            l.addView(line);
+        }
+        show.run();
+    }
+
+    // ---- how the scene moves
+    private final BroadcastReceiver saver = new BroadcastReceiver() { @Override public void onReceive(Context c, Intent i) { if (visible) playerChanged(); } };
+
+    private int motion() { return prefs.getInt("motion", AUTO); }
+    private boolean noAnimations() { return android.provider.Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1) == 0; }
+    private boolean saving() { return ((PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode(); }
+
+    private void motionSheet() {
+        final Dialog d = sheet();
+        int m = motion();
+        String now = m == STILL ? "The field is a still picture." : m == AUTO && noAnimations() ? "The field is still, because animations are turned off in this phone's settings."
+                : m == AUTO && saving() ? "The field moves more simply, because battery saver is on." : "The field moves while music plays.";
+        LinearLayout l = page(d, "Moving scene", now);
+        String[] names = {"Automatic", "Always move", "Still picture"};
+        String[] notes = {"Simpler in battery saver, and still when the phone's animations are off", "Full quality, whatever the phone's settings", "Uses the least battery"};
+        for (int i = 0; i < 3; i++) {
+            final int me = i;
+            LinearLayout one = box(LinearLayout.VERTICAL);
+            one.setPadding(px(4), px(10), px(4), px(10)); one.setBackground(ripple(false));
+            TextView a = text(16, i == m ? theme.accent : theme.text, false), b = text(13, theme.soft, false);
+            a.setText(names[i]); b.setText(notes[i]); b.setSingleLine(false);
+            one.addView(a); one.addView(b);
+            one.setSelected(i == m);
+            one.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { prefs.edit().putInt("motion", me).apply(); d.dismiss(); playerChanged(); } });
+            l.addView(one, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        String bad = scene.trouble();
+        l.addView(note("Graphics: " + scene.chip() + (bad.isEmpty() ? "" : "\nThis phone can't draw: " + bad)));
+        d.show();
+    }
+
     /** Themes and folder actions. It stays open while you try themes on. */
     private void menu() {
         Dialog d = sheet();
@@ -571,10 +778,13 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             row.addView(one, at);
         }
         l.addView(row);
+        sheetRow(l, "Equalizer", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); equalizer(); } });
+        if (!theme.still) sheetRow(l, "Moving scene", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); motionSheet(); } });
         final Track now = player.track();
         if (open && now != null) {
             final List<Track> one = new ArrayList<Track>(); one.add(now);
             sheetRow(l, "Edit song details", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); editSong(now); } });
+            sheetRow(l, "Album art", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); artSheet(now); } });
             sheetRow(l, "Add this song to a playlist", new View.OnClickListener() { @Override public void onClick(View v) { d.dismiss(); addTo(one); } });
         }
         if (library.folder() != null) {
@@ -605,6 +815,10 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             if (!data.getData().equals(library.folder())) { say("That is a different folder, so the file wasn't changed."); return; }
             try { library.allowWrite(); } catch (SecurityException e) { say("Android didn't allow changes in that folder."); return; }
             writeFile(to);
+            return;
+        }
+        if (request == PICTURE) {
+            if (result == RESULT_OK && data != null && data.getData() != null) takePicture(data.getData()); else covering = null;
             return;
         }
         if (request != PICK || result != RESULT_OK || data == null || data.getData() == null) return;
@@ -674,11 +888,12 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         private List<Track> songs = new ArrayList<Track>();
         List<String> groups;
         private Map<String, Integer> sizes = new HashMap<String, Integer>();
+        private final Map<String, Track> faces = new HashMap<String, Track>();        // whose picture stands for the album
 
         private String key(Track t, int by) { String s = by == ALBUMS ? t.album : t.artist; return s.isEmpty() ? (by == ALBUMS ? "Unknown album" : "Unknown artist") : s; }
 
         void show(List<Track> all, String query, int by, String only) {
-            groups = null; songs = new ArrayList<Track>(); sizes.clear();
+            groups = null; songs = new ArrayList<Track>(); sizes.clear(); faces.clear();
             if (by == PLAYLISTS && only == null) {
                 groups = library.store.names();
                 for (String name : groups) sizes.put(name, inPlaylist(name).size());
@@ -689,7 +904,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
                     final java.text.Collator c = java.text.Collator.getInstance();
                     @Override public int compare(String a, String b) { int k = c.compare(a, b); return k != 0 ? k : a.compareTo(b); }
                 });
-                for (Track t : all) { String k = key(t, by); names.add(k); Integer n = sizes.get(k); sizes.put(k, n == null ? 1 : n + 1); }
+                for (Track t : all) { String k = key(t, by); names.add(k); Integer n = sizes.get(k); sizes.put(k, n == null ? 1 : n + 1); if (by == ALBUMS && (n == null || faces.get(k).cover == null && t.cover != null)) faces.put(k, t); }
                 groups = new ArrayList<String>(names);
             } else {
                 Set<String> already = adding == null ? null : new HashSet<String>(library.store.songs(adding));
@@ -753,8 +968,10 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             LinearLayout l = (LinearLayout) v;
             if (l == null) {
                 l = box(LinearLayout.HORIZONTAL);
-                l.setPadding(px(20), px(8), px(6), px(8)); l.setMinimumHeight(px(64)); l.setGravity(Gravity.CENTER_VERTICAL);
+                l.setPadding(px(20), px(6), px(6), px(6)); l.setMinimumHeight(px(64)); l.setGravity(Gravity.CENTER_VERTICAL);
                 l.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);         // or the row itself could not be tapped
+                LinearLayout.LayoutParams square = new LinearLayout.LayoutParams(px(48), px(48)); square.rightMargin = px(14);
+                l.addView(frame(10), square);
                 LinearLayout words = box(LinearLayout.VERTICAL);
                 words.addView(text(17, theme.text, false)); words.addView(text(13, theme.soft, false));
                 l.addView(words, fill(0, WRAP, 1));
@@ -762,9 +979,13 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
                 more.setFocusable(false);
                 l.addView(more);
             }
-            LinearLayout words = (LinearLayout) l.getChildAt(0);
+            LinearLayout words = (LinearLayout) l.getChildAt(1);
+            ImageView cover = (ImageView) l.getChildAt(0);
+            Track face = groups == null ? songs.get(i) : faces.get(groups.get(i));       // artists and playlists have no picture
+            cover.setVisibility(face == null ? View.GONE : View.VISIBLE);
+            if (face != null) picture(cover, face, Covers.SMALL, false);
             TextView a = (TextView) words.getChildAt(0), b = (TextView) words.getChildAt(1);
-            ImageView more = (ImageView) l.getChildAt(1);
+            ImageView more = (ImageView) l.getChildAt(2);
             more.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { more(i); } });
             more.setImageResource(R.drawable.more);
             more.setColorFilter(theme.soft);
@@ -800,6 +1021,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         top.setPadding(px(8), px(8), px(8), 0);
         top.addView(button(R.drawable.down, "Back to library", 48, new View.OnClickListener() { @Override public void onClick(View v) { showStage(false); } }));
         top.addView(new View(this), fill(0, 1, 1));
+        top.addView(button(R.drawable.tune, "Equalizer", 48, new View.OnClickListener() { @Override public void onClick(View v) { equalizer(); } }));
         top.addView(button(R.drawable.more, "Menu", 48, new View.OnClickListener() { @Override public void onClick(View v) { menu(); } }));
         l.addView(top);
         l.addView(new View(this), fill(MATCH, 0, 1));
@@ -886,6 +1108,7 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
             String by = t.artist.isEmpty() ? "Unknown artist" : t.artist;
             same(barTitle, t.title); same(barArtist, by); same(title, t.title);
             same(artist, t.album.isEmpty() ? by : by + "  ·  " + t.album);
+            picture(barArt, t, Covers.SMALL, true);
         }
         for (ImageView b : new ImageView[] {barPlay, playButton}) { b.setImageResource(on ? R.drawable.pause : R.drawable.play); b.setContentDescription(on ? "Pause" : "Play"); }
         shuffle.setColorFilter(player.queue.shuffle ? theme.accent : Theme.fade(theme.text, .55f));
@@ -897,9 +1120,13 @@ public final class MainActivity extends Activity implements Library.Listener, Pl
         wave.accent = theme.accent; wave.rest = Theme.fade(theme.text, .32f);
         wave.invalidate();
         if (scene != null) {
-            boolean calm = android.provider.Settings.Global.getFloat(getContentResolver(), "animator_duration_scale", 1) == 0
-                    || ((PowerManager) getSystemService(POWER_SERVICE)).isPowerSaveMode();
-scene.set(theme, visible && on, open, calm);
+            int m = motion();
+            boolean calm = m == STILL || m == AUTO && noAnimations();
+            scene.set(theme, visible && on, open, calm, m == AUTO && saving());
+            if (calm && m == AUTO && on && visible && !theme.still && !prefs.getBoolean("toldStill", false)) {
+                prefs.edit().putBoolean("toldStill", true).apply();
+                say("The field is still because this phone's animations are off. To change it: Menu, Moving scene.");
+            }
         }
         if (visible && t != null && (open || on)) listen(t);
         handler.removeCallbacks(clock);

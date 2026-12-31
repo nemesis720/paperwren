@@ -3,5 +3,6 @@ gust.apk
 *.jks
 *.keystore
 *signing-key*
+.gust-signing/
 *.apk.idsig
 local.properties

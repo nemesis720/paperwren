@@ -2,9 +2,9 @@
 
 A small, offline music player for Android. It plays the songs in one folder you choose, over a field of grass that moves with the music.
 
-92 KB · Android 8.0 or later · no internet · no ads or tracking · no third-party libraries
+109 KB · Android 8.0 or later · no internet · no ads or tracking · no third-party libraries
 
-**Download:** [Gust 0.4 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
+**Download:** [Gust 0.5 APK](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.5.apk) · [0.4](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.4.apk) · [0.3](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.3.apk) · [0.2](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.2.apk) · [0.1](https://github.com/nemesis720/Gust/raw/main/releases/Gust-0.1.apk)
 
 #### Screenshots
 
@@ -41,6 +41,8 @@ A small, offline music player for Android. It plays the songs in one folder you 
 - Shuffle, repeat, and carry on from where you stopped
 - Controls in the notification, on the lock screen and on headphones
 - Create, rename, reorder and delete playlists
+- Equalizer with presets, using the phone's own sound effects
+- Album art from your files, or a picture you choose for a song or album
 - Change a song's name, artist and album, only in Gust or in the file too (MP3 and FLAC)
 
 **Live scene**
@@ -49,17 +51,27 @@ A small, offline music player for Android. It plays the songs in one folder you 
 - Louder moments cross the field as waves of wind
 - A seek bar shaped by the song's loudness
 - Four themes that restyle the whole app: Storm, Evening, Night and Plain
-- Drawing stops soon after you pause; battery saver shows a still picture
+- Drawing stops soon after you pause, and is simpler in battery saver
+- Can be kept still, or kept moving when the phone's animations are off
 
 #### Privacy
 
-Gust can read only the folder you pick. It changes a file there only when you ask it to, after you choose the folder again to allow it.
+Gust can read only the folder you pick, and any picture you choose as album art. It changes a file there only when you ask it to, after you choose the folder again to allow it.
 
 It has two permissions, both granted automatically: `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. They keep music playing when the app is closed and give no access to your data. The build fails if this list changes.
 
-Playlists, and names saved only in Gust, are deleted if you uninstall the app.
+Playlists, album art you chose, and names saved only in Gust, are deleted if you uninstall the app.
 
 #### Changes
+
+**0.5**
+
+- Added an equalizer with six presets and a slider for each band your phone offers
+- Added album art: Gust shows the picture inside a song, and you can choose your own for a song or a whole album
+- The scene keeps moving in battery saver, with fewer frames, instead of freezing
+- Added Moving scene to the menu, to keep the field moving when the phone's animations are off, or to keep it still
+- Fixed parts of the scene that some graphics chips could draw wrongly or not at all
+- Phones that find the scene too heavy now draw it smaller instead of stuttering
 
 **0.4**
 
@@ -96,7 +108,9 @@ sudo apt install aapt apksigner zipalign android-framework-res dalvik-exchange l
 ./build.sh
 ```
 
-This runs the tests and makes `gust.apk`, signed with a throwaway test key. Set `KEYSTORE` and `KEYSTORE_PASSWORD` to use your own.
+This runs the tests and makes `gust.apk`, signed with a test key and named "Gust test", so it installs beside Gust. The test key is kept in `~/.gust-signing`, so each test build updates the last.
+
+Releases use one key, and the build stops if a different one is given. The "Release Gust" workflow can make them once the key is in the repository's Actions secrets.
 
 #### Licence
 

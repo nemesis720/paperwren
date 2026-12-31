@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5
+
+- Added an equalizer with six presets and a slider for each band your phone offers
+- Added album art: Gust shows the picture inside a song, and you can choose your own for a song or a whole album
+- The scene keeps moving in battery saver, with fewer frames, instead of freezing
+- Added Moving scene to the menu, to keep the field moving when the phone's animations are off, or to keep it still
+- Fixed parts of the scene that some graphics chips could draw wrongly or not at all
+- Phones that find the scene too heavy now draw it smaller instead of stuttering
+
 ## 0.4
 
 - Added a refresh button that says what was added, removed, moved or updated

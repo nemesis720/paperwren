@@ -5,6 +5,7 @@ final class Track {
     String name = "";                                // the file's name, only while scanning
     String title, artist = "", album = "";            // what the app shows
     String fileTitle, fileArtist = "", fileAlbum = "";// what the file says
+    String cover;                                     // the picture you chose, if any: its name in Covers
     int ms, number;
     long size, modified;
     boolean tagged;
@@ -19,8 +20,9 @@ final class Track {
     }
 
     /** The same song with the names you gave it. */
-    Track shown(Store.Edit e) {
+    Track shown(Store.Edit e, String cover) {
         Track t = copy();
+        t.cover = cover;
         if (e != null) { t.title = e.title; t.artist = e.artist; t.album = e.album; }
         return t;
     }

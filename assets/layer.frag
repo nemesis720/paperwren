@@ -1,5 +1,4 @@
 // Lays one slice of fog over the grass behind it
-precision highp float;
 uniform sampler2D tex; uniform vec2 res; uniform vec3 pick,fog,pale,mid;
 void main(){
  vec2 u=gl_FragCoord.xy/res,e=4./res;                         // four soft taps smooth out the march's grain

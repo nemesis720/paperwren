@@ -74,6 +74,18 @@ public class Tests {
         File f1 = File.createTempFile("gust", ""); f1.delete(); Store mv = new Store(f1); mv.create("L"); mv.add("L", Arrays.asList("a", "b", "c"));
         mv.edit(Collections.singletonMap("b", new Store.Edit("T", "", ""))); mv.move(Collections.singletonMap("b", "x/b")); mv = new Store(f1);
         is(mv.songs("L").equals(Arrays.asList("a", "x/b", "c")) && mv.edits.containsKey("x/b") && !mv.edits.containsKey("b"), "a moved song keeps its playlists and names"); f1.delete();
+        File f2 = File.createTempFile("gust", ""); f2.delete(); Store art = new Store(f2); art.create("L"); art.add("L", Arrays.asList("a"));
+        art.cover(Arrays.asList("a", "b"), "one"); art.cover(Arrays.asList("b"), "two"); art.move(Collections.singletonMap("a", "x/a")); art = new Store(f2);
+        is(art.covers.size() == 2 && art.covers.get("x/a").equals("one") && art.covers.get("b").equals("two"), "pictures are kept and follow their song");
+        art.cover(Arrays.asList("b", "x/a"), null); art = new Store(f2); is(art.covers.isEmpty() && art.names().size() == 1, "back to the file's own picture");
+        RandomAccessFile old = new RandomAccessFile(f2, "rw"); old.setLength(old.length() - 4); old.close(); art = new Store(f2);      // as 0.4 wrote it
+        is(art.names().size() == 1 && art.songs("L").equals(Arrays.asList("a")) == false && art.songs("L").equals(Arrays.asList("x/a")) && art.covers.isEmpty(), "a file from 0.4 still opens"); f2.delete();
+        is(Covers.sample(4000, 480) == 8 && Covers.sample(479, 480) == 1 && Covers.sample(960, 480) == 2, "picture sizes");
+        int[] centres = {60, 230, 910, 3600, 14000};
+        for (int i = 0; i < Sound.NAMES.length; i++) for (int v : Sound.curve(i, centres, -300, 300)) is(Math.abs(v) <= 300, "within the phone's range");
+        int[] bass = Sound.curve(1, centres, -1500, 1500); is(bass[0] == 600 && bass[1] > 200 && bass[3] == 0 && Sound.curve(0, centres, -1500, 1500)[2] == 0, "bass " + Arrays.toString(bass));
+        is(Arrays.equals(Sound.parse(Sound.print(bass), 5), bass) && Sound.parse("", 5) == null && Sound.parse("1,x", 2) == null, "levels kept");
+        is(Sound.hz(60).equals("60 Hz") && Sound.hz(3600).equals("3.6 kHz") && Sound.hz(14000).equals("14 kHz") && Sound.db(-300).equals("\u22123 dB") && Sound.db(0).equals("0 dB"), "labels");
         System.out.println(n + " checks passed");
     }
 }

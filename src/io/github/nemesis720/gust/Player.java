@@ -1,6 +1,7 @@
 package io.github.nemesis720.gust;
 
 import android.content.*;
+import android.graphics.Bitmap;
 import android.media.*;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -23,6 +24,10 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
     private final AudioManager audio;
     private final SharedPreferences prefs;
     final MediaSession session;
+    final Sound sound;
+    private final int output;
+    Bitmap art;                  // of the current song, for the notification and lock screen
+    private String artFor, told;
     final Queue queue = new Queue(new Random());
     private List<Track> list = new ArrayList<Track>();
     private MediaPlayer media;
@@ -40,6 +45,8 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
         context = c;
         audio = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         prefs = c.getSharedPreferences("gust", 0);
+        output = audio.generateAudioSessionId();             // one for all songs, so the equalizer stays
+        sound = new Sound(prefs, output);
         queue.shuffle = prefs.getBoolean("shuffle", false);
         queue.repeat = prefs.getInt("repeat", Queue.OFF);
         session = new MediaSession(c, "Gust");
@@ -145,6 +152,7 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
         if (t == null) { wanted = false; changed(); return; }
         if (t.uri.equals(held)) { changed(); return; }       // unhold() opens it
         media = new MediaPlayer();
+        if (output > 0) media.setAudioSessionId(output);
         media.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
         media.setOnPreparedListener(this);
         media.setOnCompletionListener(this);
@@ -175,6 +183,7 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
         PlayerService.start(context);         // before asking for focus: Android 15 wants the service running first
         if (!focused) focused = audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         if (!focused) { halt(); return; }     // for example during a phone call
+        sound.check();
         media.start();
         listenForUnplug(true);
     }
@@ -223,9 +232,12 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
     // ---- telling everyone
     void changed() {
         Track t = track();
-        if (t != null) session.setMetadata(new MediaMetadata.Builder()
+        picture(t);
+        String says = t == null ? null : t.uri + "\n" + t.title + "\n" + t.artist + "\n" + t.album + "\n" + duration() + "\n" + (art == null ? "" : artFor);
+        if (t != null && !says.equals(told)) session.setMetadata(new MediaMetadata.Builder().putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art)
                 .putString(MediaMetadata.METADATA_KEY_TITLE, t.title).putString(MediaMetadata.METADATA_KEY_ARTIST, t.artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, t.album).putLong(MediaMetadata.METADATA_KEY_DURATION, duration()).build());
+        told = says;
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS)
@@ -233,6 +245,16 @@ final class Player implements AudioManager.OnAudioFocusChangeListener, MediaPlay
         session.setActive(t != null);
         if (service != null) service.run();
         if (listener != null) listener.playerChanged();
+    }
+
+    private void picture(Track t) {
+        final String key = t == null ? null : Covers.key(t);
+        if (key == null ? artFor == null : key.equals(artFor)) return;
+        artFor = key; art = null;
+        if (t != null) Covers.get(context).want(t, Covers.LARGE, new Covers.Got() { @Override public void cover(final Bitmap b) {
+            if (b == null) return;
+            new Handler(Looper.getMainLooper()).post(new Runnable() { @Override public void run() { if (key.equals(artFor)) { art = b; changed(); } } });
+        } });
     }
 
     // ---- remembering where you stopped

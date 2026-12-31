@@ -39,21 +39,31 @@ final class Library {
         context = c;
         prefs = c.getSharedPreferences("gust", 0);
         store = new Store(new File(c.getFilesDir(), "mine"));
-        if (folder() != null) { files = read(); tracks = dress(files, store.edits); }
+        if (folder() != null) { files = read(); tracks = dress(files); }
     }
 
     Uri folder() { String s = prefs.getString("folder", null); return s == null ? null : Uri.parse(s); }
 
-    private static List<Track> dress(List<Track> files, Map<String, Store.Edit> edits) {
+    private List<Track> dress(List<Track> files) {
+        Map<String, Store.Edit> edits = store.edits;
+        Map<String, String> covers = store.covers;
         List<Track> l = new ArrayList<Track>(files.size());
-        for (Track t : files) l.add(t.shown(edits.get(t.id)));
+        for (Track t : files) l.add(t.shown(edits.get(t.id), covers.get(t.id)));
         return sorted(l);
     }
 
     /** Your own names for songs, shown in place of the file's. The files stay as they are. */
     void edit(Map<String, Store.Edit> changes) {
         store.edit(changes);
-        tracks = dress(files, store.edits);
+        tracks = dress(files);
+        tell();
+    }
+
+    /** Your own picture for songs, or null for the one in the file. */
+    void cover(Collection<String> ids, String name) {
+        store.cover(ids, name);
+        Covers.tidy(context, store.covers.values());
+        tracks = dress(files);
         tell();
     }
 
@@ -144,7 +154,8 @@ final class Library {
     private void publish(List<Track> found, final int me, final boolean last, final Changes changes) {
         final List<Track> copy = found == null ? null : new ArrayList<Track>(found);
         final Map<String, Store.Edit> edits = store.edits;
-        final List<Track> dressed = copy == null ? null : dress(copy, edits);
+        final Map<String, String> covers = store.covers;
+        final List<Track> dressed = copy == null ? null : dress(copy);
         main.post(new Runnable() {
             @Override public void run() {
                 if (me != job) return;
@@ -152,7 +163,7 @@ final class Library {
                 folderLost = copy == null;
                 if (changes != null && !changes.moved.isEmpty()) { store.move(changes.moved); moves.putAll(changes.moved); }
                 boolean same = changes != null && changes.none() && last && !scanning && !wasLost;      // nothing to redraw
-                if (copy != null) { files = copy; tracks = edits == store.edits ? dressed : dress(copy, store.edits); }
+                if (copy != null) { files = copy; tracks = edits == store.edits && covers == store.covers ? dressed : dress(copy); }
                 if (last) scanning = false;
                 if (!same) tell();
                 if (asked && listener != null && (changes != null || copy == null)) { asked = false; listener.refreshed(copy == null ? null : changes.toString()); }
